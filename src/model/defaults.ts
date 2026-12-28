@@ -12,6 +12,9 @@ export const uid = () => nanoid(10);
 
 export const FONT_FAMILY = 'NanumSquare';
 export const DEFAULT_TEXT_COLOR = presetHex('Black');
+const TEMPLATE_COLORS = new Set([DEFAULT_TEXT_COLOR, presetHex('Dark Gray')].map((c) => c.toLowerCase()));
+/** A color new or template text starts with, i.e. not one the user chose. */
+export const isDefaultTextColor = (c: string) => TEMPLATE_COLORS.has(c.toLowerCase());
 export const ACCENT = '#2f6feb';
 
 export const emptyDoc = (): PMNode => ({ type: 'doc', content: [{ type: 'paragraph' }] });

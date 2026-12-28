@@ -19,7 +19,7 @@ function SavedColorSwatches({ value, apply, remove }: { value: string | null; ap
     : <Swatch key={c} color={c} label={`My Color`} value={value} apply={apply} />)}</>;
 }
 
-function ColorPalette({ value, apply, close, noneLabel, onNone, label = 'Text Color' }: { value: string | null; apply: (color: string) => void; close: () => void; noneLabel?: string; onNone?: () => void; label?: string }) {
+export function ColorPalette({ value, apply, close, noneLabel, onNone, label = 'Text Color' }: { value: string | null; apply: (color: string) => void; close: () => void; noneLabel?: string; onNone?: () => void; label?: string }) {
   const [custom, setCustom] = useState(false);
   const [hex, setHex] = useState(value || '#3B82F6');
   const [manage, setManage] = useState(false);

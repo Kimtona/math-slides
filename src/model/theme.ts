@@ -2,6 +2,7 @@ import type { Deck, Slide, SlideElement } from './types';
 import { SLIDE_H, SLIDE_W } from './types';
 import { DEFAULT_TEXT_COLOR } from './defaults';
 import { presetHex } from './colors';
+import { accentInk } from './design';
 import { isSlotted, layoutRoot } from './layout/presets';
 
 /**
@@ -87,7 +88,7 @@ export function themedTextColor(deck: ThemeDeck, slide: Slide, el: SlideElement)
 
 export const TODO_FALLBACK_ACCENT = '#2F6FEB';
 /** Checked Todo checkbox fill: the Theme Color when it shows up on white, else the editor accent (never invisible). */
-export function todoAccent(deck: Pick<Deck, 'themeColor'>): string {
+export function todoAccent(deck: Pick<Deck, 'themeColor' | 'design'>): string {
   const c = themeColorOf(deck);
-  return isThemed(deck) && 1.05 / (luminance(c) + 0.05) >= 2.5 ? c : TODO_FALLBACK_ACCENT;
+  return isThemed(deck) && 1.05 / (luminance(c) + 0.05) >= 2.5 ? c : deck.design?.accent ? accentInk(deck.design.accent) : TODO_FALLBACK_ACCENT;
 }

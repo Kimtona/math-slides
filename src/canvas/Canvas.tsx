@@ -1092,6 +1092,7 @@ function CanvasFooter({ slideId }: { slideId: string }) {
   const registry = useStore((s) => s.deck.citations);
   const reference = slide?.reference ?? '';
   const cites = slide ? footerParts(slide, registry) : [];
+  const num = slideNumberText(index, total, useStore((s) => s.deck.design?.pageNumber));
   const fs = useFooterStyles(slide ?? ({ elements: [] } as unknown as Slide));
   const ref = useRef<HTMLSpanElement>(null);
   // Uncontrolled while focused (keeps the caret); synced from the store otherwise (undo, slide switch).
@@ -1112,7 +1113,7 @@ function CanvasFooter({ slideId }: { slideId: string }) {
   const stop = (e: React.PointerEvent) => { e.stopPropagation(); const st = useStore.getState(); if (st.editingId) st.stopEditing(); if (st.selection.length) st.select([]); };
   return (
     <>
-      <div className="footer-num" style={fs.num}>{slideNumberText(index, total)}</div>
+      {num && <div className="footer-num" style={fs.num}>{num}</div>}
       <div className="footer-ref editable-wrap" style={fs.ref} onPointerDown={stop}>
         {cites.map((c, i) => (
           <Fragment key={c.id}>
@@ -1165,6 +1166,7 @@ export function Canvas() {
   const shiftPreview = useShiftPreview();
   const themeColor = useStore((s) => s.deck.themeColor);
   const fontFamily = useStore((s) => s.deck.fontFamily);
+  const design = useStore((s) => s.deck.design);
 
   useLayoutEffect(() => {
     const vp = vpRef.current!;
@@ -1228,7 +1230,7 @@ export function Canvas() {
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); setFileArea(areaUnder(e)); } }}
       onDragLeave={() => { setDropping(false); setFileArea(null); }} onDrop={onDrop}>
       <div className="slide-frame" style={{ width: SLIDE_W * scale, height: SLIDE_H * scale }}>
-        <div ref={slideRef} className="slide editable" style={{ width: SLIDE_W, height: SLIDE_H, transform: `scale(${scale})`, background: slide.background, ['--todo-accent' as string]: todoAccent({ themeColor }), ...slideFontVars(fontFamily) }}>
+        <div ref={slideRef} className="slide editable" style={{ width: SLIDE_W, height: SLIDE_H, transform: `scale(${scale})`, background: slide.background, ['--todo-accent' as string]: todoAccent({ themeColor, design }), ...slideFontVars(fontFamily) }}>
           <div className="slide-content" onClickCapture={(e) => { if ((e.target as Element).closest('.el a[href]')) e.preventDefault(); }}>
             <ThemeDecor slide={slide} />
             <LayoutMarks slide={slide} />

@@ -1,10 +1,13 @@
 import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
-import type { Asset, Deck, ID, LayoutId, Slide, SlideElement, TableElement, TextElement } from '../model/types';
-import { emptyDoc, isTemplatePlaceholder, newText, uid } from '../model/defaults';
+import type { Asset, Deck, DeckTheme, ID, LayoutId, Slide, SlideElement, TableElement, TextElement } from '../model/types';
+import { TYPOGRAPHY } from '../model/typography';
+import { emptyDoc, headingSize, isTemplatePlaceholder, newText, uid } from '../model/defaults';
 import { newLayoutSlide, newLayoutThanksSlide, newLayoutTitleSlide, newLayoutTocSlide, newPresentation } from '../model/layout/slides';
 import { applyPreset, freeElement, slotFor } from '../model/layout/remap';
 import { isSlotted } from '../model/layout/presets';
+import { adoptDesign, hasDesign, headingFor, headingStyle, setHeadingProvider, withTheme } from '../model/deckDesign';
+import { tokensOf } from '../model/design';
 import { autoTarget, touches, withNewIds } from '../model/anchor';
 import { placeAt, swapPlaces, type DropTarget } from '../model/layout/drop';
 import { anchorTo, forgetLayoutInfo, layoutDeck } from './layout';
@@ -111,6 +114,10 @@ export interface AppState {
   unlink: (ids: ID[]) => void;
   /** End of a drag that put elements somewhere: links those lying on a picture or table, drops automatic links left behind. Part of the drag's undo step. */
   autoLink: (ids: ID[]) => void;
+  /** Applies a whole design (settings, font, theme color) to the presentation. One undo step. */
+  applyTheme: (theme: DeckTheme) => void;
+  /** An older presentation takes over the standard design. One undo step. */
+  adoptDesign: () => void;
   /** Drops the style the user set by hand, so the design decides again. */
   resetStyle: (ids: ID[]) => void;
   /** After fonts finished loading: measure and place again, without an undo step. */
@@ -448,7 +455,7 @@ export const useStore = create<AppState>()((set, get) => {
       if (slide.kind === 'subtitle' || slide.kind === 'references') { flash('자동으로 만들어지는 슬라이드라 레이아웃을 바꿀 수 없습니다'); return; }
       get().commit((d) => {
         const i = d.slides.findIndex((s) => s.id === id);
-        d.slides[i] = applyPreset(slide, preset) as Draft<Slide>;
+        d.slides[i] = applyPreset(slide, preset, tokensOf(get().deck).color) as Draft<Slide>;
       });
       set({ selection: [] });
     },
@@ -516,6 +523,8 @@ export const useStore = create<AppState>()((set, get) => {
       }, true);
       if ([...found.values()].some(Boolean) && !toldLink) { toldLink = true; flash('그림이나 표에 연결했습니다. 이제 함께 움직입니다 (⌘를 누른 채 놓으면 연결하지 않음)'); }
     },
+    applyTheme: (theme) => { const next = withTheme(get().deck, theme); get().commit(() => next as Draft<Deck>); },
+    adoptDesign: () => { const next = adoptDesign(get().deck); get().commit(() => next as Draft<Deck>); },
     resetStyle: (ids) => get().updateElements(ids, (e) => { delete (e as { styleOverrides?: unknown }).styleOverrides; }),
     relayout: () => {
       forgetLayoutInfo();
@@ -614,7 +623,8 @@ export const useStore = create<AppState>()((set, get) => {
     applyCitation: (c) => {
       const patch = (deck: Deck): Deck => {
         if (!deck.citations?.[c.id]) return deck;
-        return reconcileStructure(null, produce(deck, (d) => { d.citations![c.id] = c as any; }));
+        // The References slides change with it, so they are laid out again too.
+        return layoutDeck(deck, reconcileStructure(null, produce(deck, (d) => { d.citations![c.id] = c as any; })), get().assets);
       };
       const st = get();
       set({
@@ -627,6 +637,18 @@ export const useStore = create<AppState>()((set, get) => {
 
     addAsset: (a) => set({ assets: { ...get().assets, [a.id]: a } }),
   };
+});
+
+// What a line typed with # looks like in the box being edited.
+setHeadingProvider((level) => {
+  const { deck, editingId } = useStore.getState(), slide = currentSlide(), el = slide.elements.find((e) => e.id === editingId);
+  const tokens = hasDesign(deck) ? tokensOf(deck) : null;
+  const look = el ? headingFor(slide, el, level, tokens) : headingStyle(level, tokens);
+  // A size the user put in config.txt after this presentation was made applies to what is typed from now on, like any size set by hand.
+  const own = headingSize(level), usual = [TYPOGRAPHY.h1, TYPOGRAPHY.h2, TYPOGRAPHY.h3, TYPOGRAPHY.body][level - 1];
+  const made = [deck.design?.sizes?.deckTitle, deck.design?.sizes?.title, deck.design?.sizes?.heading, deck.design?.sizes?.body][level - 1];
+  if (tokens && own !== usual && own !== made) { look.fontSize = own; look.heading.own = true; }
+  return look;
 });
 
 export const currentSlide = (st: AppState = useStore.getState()) => findSlide(st.deck, st.currentSlideId)!;

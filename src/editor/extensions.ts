@@ -7,14 +7,15 @@ import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNodeType } from '@tiptap/pm/model';
 import { CODE_LANGUAGES, highlightCode, isSupportedLanguage } from './codeHighlight';
-import { headingSize, uid } from '../model/defaults';
+import { typedHeading } from '../model/deckDesign';
+import { uid } from '../model/defaults';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import TextStyle from '@tiptap/extension-text-style';
 import { Color } from '@tiptap/extension-color';
 import Placeholder from '@tiptap/extension-placeholder';
 import { MathBlock, MathInline } from './mathNodes';
-import type { PMNode } from '../model/types';
+import type { HeadingAttrs, PMNode } from '../model/types';
 import { TYPOGRAPHY } from '../model/typography';
 import { ACADEMIC_BLOCK_TYPES, DEFAULT_BLOCK_TYPE, blockTypeInfo } from '../model/academicBlocks';
 import { Highlight, InlineCode } from './formattingMarks';
@@ -30,6 +31,7 @@ import { fontFromCss, fontStack } from '../model/fonts';
  * typing `# `, `## `, `### `, `#### ` at the start of a line removes the prefix and sizes that line
  * (sizes from model/typography.ts). A `#` anywhere else stays plain text.
  */
+const hexOf = (css: string) => { const m = css.match(/\d+/g); return css.startsWith('#') || !m ? css : `#${m.slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`; };
 const ParagraphFontSize = Extension.create({
   name: 'paragraphFontSize',
   addGlobalAttributes() {
@@ -42,6 +44,16 @@ const ParagraphFontSize = Extension.create({
           parseHTML: (el) => parseFloat((el as HTMLElement).style.fontSize) || null,
           renderHTML: (attrs) => (attrs.fontSize ? { style: `font-size: ${attrs.fontSize}px` } : {}),
         },
+        // Which # level made the line, so the design of the presentation can restyle it (model/deckDesign).
+        heading: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: (el) => {
+            const { headingLevel, headingOwn } = (el as HTMLElement).dataset, s = (el as HTMLElement).style;
+            return headingLevel ? { level: Number(headingLevel), ...(s.color ? { color: hexOf(s.color) } : {}), ...(s.fontWeight ? { weight: Number(s.fontWeight) } : {}), ...(headingOwn ? { own: true } : {}) } : null;
+          },
+          renderHTML: ({ heading: h }) => (h ? { 'data-heading-level': h.level, ...(h.own ? { 'data-heading-own': '' } : {}), style: `${h.color ? `color: ${h.color};` : ''}${h.weight ? `font-weight: ${h.weight}` : ''}` } : {}),
+        },
       },
     }];
   },
@@ -52,9 +64,8 @@ const ParagraphFontSize = Extension.create({
         handler: ({ state, range, match }) => {
           const $from = state.doc.resolve(range.from);
           if ($from.parent.type.name !== 'paragraph') return null;
-          const size = headingSize(match[1].length);
           state.tr.delete(range.from, range.to);
-          state.tr.setNodeMarkup($from.before(), undefined, { ...$from.parent.attrs, fontSize: size });
+          state.tr.setNodeMarkup($from.before(), undefined, { ...$from.parent.attrs, ...typedHeading(match[1].length) });
         },
       }),
     ];
@@ -66,7 +77,7 @@ const ParagraphFontSize = Extension.create({
         const { selection } = editor.state;
         const { $from, empty } = selection;
         if (!empty || $from.parentOffset !== 0 || $from.parent.type.name !== 'paragraph' || !$from.parent.attrs.fontSize) return false;
-        return editor.commands.updateAttributes('paragraph', { fontSize: null });
+        return editor.commands.updateAttributes('paragraph', { fontSize: null, heading: null });
       },
     };
   },
@@ -128,12 +139,15 @@ export function lineSizeAt(state: EditorState): number | null {
   return size;
 }
 
+/** A heading whose size the user chose: the design no longer changes that size. */
+const ownSize = (h: HeadingAttrs | null) => (h ? { ...h, own: true as const } : null);
+
 /** Transaction giving every paragraph touched by the selection a px size (`null` = back to the box size). */
 export function lineSizeTransaction(state: EditorState, size: number | null) {
   const { from, to } = state.selection;
   const tr = state.tr;
   state.doc.nodesBetween(from, to, (n, pos) => {
-    if (n.type.name === 'paragraph') tr.setNodeMarkup(pos, undefined, { ...n.attrs, fontSize: size });
+    if (n.type.name === 'paragraph') tr.setNodeMarkup(pos, undefined, { ...n.attrs, fontSize: size, heading: size === null ? null : ownSize(n.attrs.heading) });
     return n.type.name !== 'paragraph';
   });
   return tr;
@@ -172,7 +186,7 @@ export const setSelectionCharSize = (editor: Editor, size: number | null) =>
 export function scaleParagraphSizes(doc: PMNode, k: number): PMNode {
   const walk = (n: PMNode): PMNode => {
     const out: PMNode = { ...n };
-    if ((n.type === 'paragraph' || n.type === 'codeBlock') && n.attrs?.fontSize) out.attrs = { ...n.attrs, fontSize: Math.max(6, Math.round(n.attrs.fontSize * k * 2) / 2) };
+    if ((n.type === 'paragraph' || n.type === 'codeBlock') && n.attrs?.fontSize) out.attrs = { ...n.attrs, fontSize: Math.max(6, Math.round(n.attrs.fontSize * k * 2) / 2), ...(n.attrs.heading ? { heading: ownSize(n.attrs.heading) } : {}) };
     if (n.marks?.some((m) => m.attrs?.fontSize)) {
       out.marks = n.marks.map((m) => (m.attrs?.fontSize ? { ...m, attrs: { ...m.attrs, fontSize: Math.max(6, Math.round(m.attrs.fontSize * k * 2) / 2) } } : m));
     }

@@ -110,9 +110,25 @@ The test harness already uses an isolated temporary `userData` profile and its o
 
 The user keeps the packaged MathSlides pinned in the Dock and uses it for real work. Prefer fixing concrete issues found in real use over speculative redesigns. For a reported UX issue: reproduce/inspect the path, make the smallest coherent fix, preserve lifecycle/document behavior, test, and create a focused checkpoint.
 
+## Auto Layout and Design System (branch `feature/auto-layout`, not released)
+
+Done: 1 engine and tokens, 2 layouts in the editor, 3 direct manipulation, 4 object anchoring, 5 design of the whole deck.
+
+- `Slide.layout` + `ElementBase.slot`: the engine (`src/model/layout/engine.ts`, pure) writes ordinary `x/y/w/h`, `style`, `cols`. Without them nothing is touched. Everything runs in `layoutDeck` (`src/store/layout.ts`) after each edit, inside the same undo step.
+- `ElementBase.anchor` (`src/model/anchor.ts`): marks follow a picture, table or text.
+- `Deck.design` (`src/model/design.ts` tokens, `src/model/deckDesign.ts` everything else that follows them): scale, margins, spacing, accent, page number. Absent = the approved standard. `base: 'classic'` or no design = older deck, unchanged until the user presses 디자인 적용 (`adoptDesign`).
+- Styles set by hand win: `styleOverrides` on boxes, marks on words, `heading.own` on # lines, own slide backgrounds.
+- Part n and References slides get the `section` / `content` layout from the design (`placeGenerated`); their layout cannot be changed by hand.
+- `DeckTheme` (`themeOf(deck)` / `withTheme(deck, theme)`) is the complete look of a deck as one value and the only way the Design popover changes it. Saved personal themes (Slide Library) should store and apply exactly this value.
+
+Phase 6: remaining presets, compact density, splitting an overflowing slide, Auto Fit of shape text, user guide. UX improvements to include:
+
+- **A crop hides what a linked mark points at:** the mark now stays at its place outside the picture. Decide and show clearly what happens (e.g. hide or dim it, or say so with an undo), and bring it back when the crop is widened.
+- **The target of a mark is deleted** (picture, table, or the marked row/column): the mark now stays and silently loses its link. Tell the user and offer to delete the marks too.
+
 ## Further work candidates (not committed requirements)
 
-1. ~~Presentation font selection~~ — DONE: exactly NanumSquare (default), Pretendard, Noto Serif KR, bundled in `src/fonts/` (OFL licenses alongside). `Deck.fontFamily` (absent = NanumSquare) drives the slide `--slide-font`; the top-bar 글꼴 control is an explicit "apply to all text" that also clears every per-range font (`textStyle.fontFamily` mark); the font control in the text toolbar changes only the selected range. Math and inline-code typography stay separate. No weights beyond 400/700 for the new fonts.
+1. ~~Presentation font selection~~ — DONE: exactly NanumSquare (default), Pretendard, Noto Serif KR, bundled in `src/fonts/` (OFL licenses alongside). `Deck.fontFamily` (absent = NanumSquare) drives the slide `--slide-font`; the font in the Design popover changes the presentation font and keeps per-range fonts (`textStyle.fontFamily` mark); its "모두" link clears those too (`setDeckFont`); the font control in the text toolbar changes only the selected range. Math and inline-code typography stay separate. No weights beyond 400/700 for the new fonts.
 2. **Notion / Markdown / Google Docs → MathSlides import** — map `#`/`##`/`###`, paragraphs, callouts, code, todo, images to the Deck model; one-way import first; needs a design pass.
 3. **Finder first-slide thumbnails** — needs a macOS Quick Look Thumbnail Extension; preferably the renderer produces the preview and the native extension only reads it (avoid a Swift re-implementation of the renderer). May motivate evolving `.mslides` into a package (`presentation.json`, `preview.png`, `assets/`). Needs an architecture pass.
 4. **Windows validation** — NSIS installer, association, icon, double-click, Open/Save/Save As, restart restoration, recovery.

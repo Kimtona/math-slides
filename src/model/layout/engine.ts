@@ -214,7 +214,7 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
     parts.forEach((p, i) => {
       const { w, h } = sizes[i], x = Math.round(box.x + (box.w - w) / 2);
       const el = { ...p.el, x, y: Math.round(y), w, h } as SlideElement;
-      if (el.caption !== undefined) el.captionFrame = { dx: box.x - x, w: box.w }; else delete el.captionFrame;
+      if (el.caption !== undefined) el.captionFrame = { dx: box.x - x, w: box.w, ...(t.caption.size !== DEFAULT_DESIGN.caption.size ? { size: t.caption.size } : {}) }; else delete el.captionFrame;
       if (!ctx.frozen?.has(el.id)) placed.set(el.id, el);
       y += h + p.cap + t.space.block;
     });
@@ -237,7 +237,7 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
 const without = <T extends object>(o: T, keys: readonly string[] = []) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) as Partial<T>;
 
 /** The parts the engine may write, in a fixed key order. */
-const sorted = (e: SlideElement) => [e.x, e.y, e.w, e.h, e.captionFrame?.dx, e.captionFrame?.w,
+const sorted = (e: SlideElement) => [e.x, e.y, e.w, e.h, e.captionFrame?.dx, e.captionFrame?.w, e.captionFrame?.size,
   e.type === 'text' ? Object.entries(e.style).sort(([a], [b]) => (a < b ? -1 : 1)) : e.type === 'table' ? [e.cols, Object.entries(e.textStyle).sort(([a], [b]) => (a < b ? -1 : 1))] : null];
 
 /** Lays out every slide that has a layout. Returns the same deck when nothing changed. */

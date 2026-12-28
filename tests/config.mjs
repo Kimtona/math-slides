@@ -100,7 +100,7 @@ try {
   assert.equal(existsSync(configPath), false, 'startup never creates config.txt');
   assert.deepEqual(await cfg(), { font: 'NanumSquare', heading1: 80, heading2: 50, heading3: 30, bodySize: 25, shapeFill: null, shapeStroke: '#000000', shapeStrokeWidth: 1, imageRadiusPreset: 50 }, 'no file: built-in defaults');
   const old = await typeHeading('#', 'Old heading');
-  assert.equal(old.size, 80, 'default # heading is 80');
+  assert.equal(old.size, 64, 'default # heading: the size of the design');
   await evaluate("store.getState().addElements([defaults.newShape('rect', 100, 400)])");
   const oldShape = (await slideEls()).find((e) => e.type === 'shape');
   assert.deepEqual([oldShape.fill, oldShape.stroke, oldShape.strokeWidth, 'textStyle' in oldShape], [null, '#000000', 1, false]);
@@ -134,7 +134,7 @@ try {
   const fresh = await typeHeading('#', 'New heading');
   assert.equal(fresh.size, 66.67, 'new # heading uses the reloaded size');
   const oldDoc = (await evaluate('store.getState().deck.slides')).flatMap((s) => s.elements).find((e) => e.id === old.elId);
-  assert.equal(oldDoc.doc.content[0].attrs.fontSize, 80, 'the existing heading keeps 80');
+  assert.equal(oldDoc.doc.content[0].attrs.fontSize, 64, 'the existing heading keeps its size');
   assert.equal((await typeHeading('##', 'x')).size, 40); assert.equal((await typeHeading('###', 'x')).size, 32); assert.equal((await typeHeading('####', 'x')).size, 20);
   await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause(300);
   await evaluate("insert.insertTextCenter()"); await pause(300);
@@ -219,7 +219,7 @@ try {
   assert.equal((await cfg()).heading1, 80, 'invalid startup file: built-in defaults');
   assert.match(await toast(), /Config error on line 1: invalid heading-1.*built-in defaults/, 'startup warning');
   assert.equal(await readFile(configPath, 'utf8'), BROKEN, 'the invalid file is left untouched');
-  assert.equal((await typeHeading('#', 'x')).size, 80);
+  assert.equal((await typeHeading('#', 'x')).size, 64);
   console.log('PASS invalid config at startup falls back to defaults without touching the file');
 
   // ======== first launch on a fresh profile: the first deck uses config ========

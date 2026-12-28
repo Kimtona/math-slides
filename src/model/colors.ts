@@ -70,3 +70,25 @@ export function normalizeTextColor(value: string): string {
   }
   return value.toLowerCase();
 }
+
+// ---------- accent color of the design ----------
+
+const rgb = (hex: string) => { const n = parseInt(hex.slice(1, 7), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const toHex = (c: number[]) => `#${c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+const lum = (hex: string) => { const [r, g, b] = rgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+export const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+/** Very light background in the hue of a color; equally light for every color. */
+export function accentTint(hex: string): string {
+  const c = rgb(hex), max = Math.max(...c), min = Math.min(...c), L = 0.957 * 255;
+  // Same hue as the accent, lightness of the standard section background, a bit less saturated than the accent itself.
+  const sat = max === min ? 0 : Math.min(0.5, (max - min) / (255 - Math.abs(max + min - 255)) * 0.86), spread = sat * (255 - Math.abs(2 * L - 255));
+  return toHex(c.map((v) => L + (max === min ? 0 : ((v - (max + min) / 2) / (max - min)) * spread)));
+}
+
+/** The color itself, or a darker one of the same hue when text in it would be hard to read on `background` (WCAG 4.5:1). */
+export function readableOn(hex: string, background: string): string {
+  let out = toHex(rgb(hex));
+  for (let k = 0.95; contrast(out, background) < 4.5 && k > 0; k -= 0.05) out = toHex(rgb(hex).map((v) => v * k));
+  return out;
+}

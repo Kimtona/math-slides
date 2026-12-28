@@ -1,6 +1,6 @@
 import { Fragment, memo, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from '../store/store';
-import type { Asset, Citation, LineElement, ShapeElement, Slide, SlideElement, TextElement } from '../model/types';
+import type { Asset, Citation, DeckDesign, LineElement, ShapeElement, Slide, SlideElement, TextElement } from '../model/types';
 import { SLIDE_H, SLIDE_W } from '../model/types';
 import { StaticText } from './StaticText';
 import { TableView } from './TableView';
@@ -161,8 +161,8 @@ export function elementBoxStyle(el: SlideElement, fg?: string | null): CSSProper
   return { ...base, height: el.h };
 }
 
-/** "4/12" — computed from the slide's position, never stored. */
-export const slideNumberText = (index: number, total: number) => `${index + 1}/${total}`;
+/** "4/12" (or "4", or null = hidden) — computed from the slide's position, never stored. */
+export const slideNumberText = (index: number, total: number, mode?: DeckDesign['pageNumber']) => (mode === 'none' ? null : mode === 'number' ? `${index + 1}` : `${index + 1}/${total}`);
 
 export const footerNumberStyle: CSSProperties = {
   left: FOOTER_MARGIN_X, bottom: FOOTER_MARGIN_Y, fontSize: FOOTER_FONT_SIZE, color: FOOTER_COLOR,
@@ -194,12 +194,13 @@ export function useFooterStyles(slide: Slide) {
 /** Static footer: slide number bottom-left, reference bottom-right (hidden when empty). */
 export function SlideFooter({ index, total, slide }: { index: number; total: number; slide: Slide }) {
   const registry = useStore((s) => s.deck.citations);
+  const num = slideNumberText(index, total, useStore((s) => s.deck.design?.pageNumber));
   const cites = footerParts(slide, registry);
   const manual = slide.reference?.trim();
   const fs = useFooterStyles(slide);
   return (
     <>
-      <div className="footer-num" style={fs.num} data-footer-num>{slideNumberText(index, total)}</div>
+      {num && <div className="footer-num" style={fs.num} data-footer-num>{num}</div>}
       {cites.length || manual ? (
         <div className="footer-ref" style={fs.ref} data-footer-ref>
           {cites.map((c, i) => <Fragment key={c.id}>{i > 0 && '; '}<CitationLabel c={c} /></Fragment>)}
@@ -226,7 +227,8 @@ export const SlideView = memo(function SlideView({ slide, assets, className, ind
 }) {
   const themeColor = useStore((s) => s.deck.themeColor);
   const fontFamily = useStore((s) => s.deck.fontFamily);
-  const accent = todoAccent({ themeColor });
+  const design = useStore((s) => s.deck.design);
+  const accent = todoAccent({ themeColor, design });
   return (
     <div className={`slide ${className ?? ''}`} style={{ width: SLIDE_W, height: SLIDE_H, background: slide.background, ['--todo-accent' as string]: accent, ...slideFontVars(fontFamily) }} data-slide-id={slide.id}>
       <ThemeDecor slide={slide} />

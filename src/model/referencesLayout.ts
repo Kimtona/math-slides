@@ -1,3 +1,4 @@
+import type { DesignTokens } from './design';
 import { SLIDE_H, SLIDE_W } from './types';
 import { FOOTER_FONT_SIZE, FOOTER_MARGIN_Y, TYPOGRAPHY } from './typography';
 
@@ -25,7 +26,15 @@ export const REFERENCES_LAYOUT = {
   wrapFill: 0.92,
 } as const;
 
+/** The list box of a deck whose References slides follow the design. */
+export interface ReferencesBox { width: number; height: number; fontSize: number; lineHeight: number; /** px between two references */ gap: number }
+export const referencesBox = (t: DesignTokens): ReferencesBox => ({
+  width: SLIDE_W - 2 * t.space.marginX, fontSize: t.text.body.size, lineHeight: t.text.body.lineHeight, gap: (t.text.body.paraGap ?? 0) * t.text.body.size,
+  height: SLIDE_H - t.space.marginTop - Math.ceil(t.text.title.size * t.text.title.lineHeight) - t.space.title - t.space.marginBottom,
+});
+
 const L = REFERENCES_LAYOUT;
+const CLASSIC_BOX: ReferencesBox = { width: L.width, height: L.bottom - L.top, fontSize: L.fontSize, lineHeight: L.lineHeight, gap: 0 };
 export const REFERENCES_LINE_HEIGHT = L.fontSize * L.lineHeight;
 /** Whole text lines that fit under the title. */
 export const REFERENCES_MAX_LINES = Math.floor((L.bottom - L.top) / REFERENCES_LINE_HEIGHT);
@@ -33,24 +42,25 @@ export const REFERENCES_MAX_LINES = Math.floor((L.bottom - L.top) / REFERENCES_L
 const isWide = (cp: number) => (cp >= 0x1100 && cp <= 0x11ff) || (cp >= 0x2e80 && cp <= 0xd7ff) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xff00 && cp <= 0xffef);
 
 /** Estimated rendered lines of one reference paragraph. */
-export function estimateReferenceLines(text: string): number {
+export function estimateReferenceLines(text: string, box = CLASSIC_BOX): number {
   let em = 0;
   for (const ch of text) em += isWide(ch.codePointAt(0)!) ? L.wideEm : L.latinEm;
-  return Math.max(1, Math.ceil((em * L.fontSize) / (L.width * L.wrapFill)));
+  return Math.max(1, Math.ceil((em * box.fontSize) / (box.width * L.wrapFill)));
 }
 
 /**
  * Split references (in order) into pages: a reference moves to the next page when its estimated lines would exceed the page.
  * A reference taller than a whole page still gets a page of its own; empty pages are never produced.
  */
-export function paginateReferences<T extends { text: string }>(items: T[]): T[][] {
+export function paginateReferences<T extends { text: string }>(items: T[], box = CLASSIC_BOX): T[][] {
   const pages: T[][] = [];
   let used = 0;
+  const line = box.fontSize * box.lineHeight;
   for (const it of items) {
-    const lines = estimateReferenceLines(it.text);
-    if (!pages.length || used + lines > REFERENCES_MAX_LINES) { pages.push([]); used = 0; }
+    const h = estimateReferenceLines(it.text, box) * line;
+    if (!pages.length || used + h > box.height + 0.01) { pages.push([]); used = 0; }
     pages[pages.length - 1].push(it);
-    used += lines;
+    used += h + box.gap;
   }
   return pages;
 }

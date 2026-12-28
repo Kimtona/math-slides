@@ -3,6 +3,7 @@
  * The layout engine and its presets read every size and distance from here and contain no numbers of their own.
  * Units: px on the 1280×720 slide unless noted.
  */
+import { accentTint, readableOn } from './colors';
 import { getConfig } from './config';
 import { TYPOGRAPHY } from './typography';
 import type { Deck, DeckDesign } from './types';
@@ -86,6 +87,47 @@ const CLASSIC: DesignTokens = {
   },
 };
 
+// ---------- the user's choices for a whole deck ----------
+
+const SCALE = { small: 0.9, large: 1.125 };
+const scaled = (t: DesignTokens, k: number): DesignTokens => {
+  const by = (v: number) => Math.round(v * k), steps = <T extends { steps: number[] }>(f: T): T => ({ ...f, steps: f.steps.map(by) });
+  return {
+    ...t,
+    text: Object.fromEntries(Object.entries(t.text).map(([id, r]) => [id, { ...r, size: by(r.size) }])) as DesignTokens['text'],
+    table: { ...t.table, size: by(t.table.size) }, caption: { ...t.caption, size: by(t.caption.size) },
+    fit: { title: steps(t.fit.title), deckTitle: steps(t.fit.deckTitle), table: steps(t.fit.table), equation: steps(t.fit.equation) },
+  };
+};
+
+const MARGINS: Record<'narrow' | 'wide', Partial<DesignTokens['space']>> = {
+  narrow: { marginX: 40, marginTop: 36, marginBottom: 52, title: 26, column: 36, row: 22, block: 20 },
+  wide: { marginX: 96, marginTop: 64, marginBottom: 76, title: 38, column: 60, row: 32, block: 28 },
+};
+
+/** Running text only: titles keep their lines close together. */
+const RUNNING: TextRoleId[] = ['toc', 'body', 'note', 'equation', 'meta'];
+const SPACING = { tight: { line: 0.9, para: 0.7 }, loose: { line: 1.12, para: 1.35 } };
+const spaced = (t: DesignTokens, { line, para }: { line: number; para: number }): DesignTokens => {
+  const r2 = (v: number) => Math.round(v * 100) / 100, text = { ...t.text };
+  for (const id of RUNNING) text[id] = { ...text[id], lineHeight: r2(text[id].lineHeight * line), ...(text[id].paraGap ? { paraGap: r2(text[id].paraGap! * para) } : {}) };
+  return { ...t, text, table: { ...t.table, lineHeight: r2(t.table.lineHeight * line) } };
+};
+
+export const DEFAULT_ACCENT = ACCENT;
+/** Colors offered in the Design popover; any other color can be chosen too. */
+export const ACCENTS = [
+  { name: '파랑', hex: ACCENT }, { name: '남색', hex: '#3B3F8F' }, { name: '청록', hex: '#0F6B6B' }, { name: '초록', hex: '#2B6B3F' },
+  { name: '버건디', hex: '#8C2F45' }, { name: '주황', hex: '#A84B14' }, { name: '보라', hex: '#6B3FA0' }, { name: '먹색', hex: '#3A424C' },
+] as const;
+
+const accented = (t: DesignTokens, accent: string): DesignTokens => {
+  const tint = accentTint(accent), ink = readableOn(accent, tint);
+  return { ...t, text: { ...t.text, section: { ...t.text.section, color: ink }, heading: { ...t.text.heading, color: ink } }, color: { ...t.color, sectionBackground: tint } };
+};
+/** The accent as it is written on a slide (darker than chosen when that color would be hard to read as text). */
+export const accentInk = (accent: string) => readableOn(accent, accentTint(accent));
+
 const BASES = { academic: DEFAULT_DESIGN, classic: CLASSIC };
 const cache = new WeakMap<DeckDesign, DesignTokens>();
 
@@ -110,6 +152,10 @@ export function tokensOf(deck: Pick<Deck, 'design'>): DesignTokens {
     resize(['title', 'statement'], base.text.title.size, z.title),
     resize(['heading'], base.text.heading.size, z.heading),
     resize(['body', 'note', 'meta', 'toc'], base.text.body.size, z.body),
+    (x: DesignTokens) => (d.scale && SCALE[d.scale] ? scaled(x, SCALE[d.scale]) : x),
+    (x: DesignTokens) => (d.margins && MARGINS[d.margins] ? { ...x, space: { ...x.space, ...MARGINS[d.margins] } } : x),
+    (x: DesignTokens) => (d.spacing && SPACING[d.spacing] ? spaced(x, SPACING[d.spacing]) : x),
+    (x: DesignTokens) => (d.accent && d.accent.toLowerCase() !== ACCENT.toLowerCase() ? accented(x, d.accent) : x),
   ].reduce((acc, f) => f(acc), base);
   cache.set(d, t);
   return t;

@@ -122,6 +122,7 @@ const docSize = (elId) => evaluate(`store.getState().deck.slides.flatMap((s) => 
 try {
   // ---- 1-3: fresh profile; Cmd+, creates the template with the toolbar values ----
   await launch();
+  await evaluate('store.getState().loadDeck(defaults.initialDeck(), {})'); await pause(300); // sizes without a design: a presentation as older versions made it
   assert.equal(existsSync(configPath), false, 'fresh profile: no config.txt');
   await openConfigKey();
   await until(() => existsSync(configPath), 'config.txt created');

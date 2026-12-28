@@ -21,7 +21,7 @@ export const Sep = () => <div className="tsep" />;
  * Click-to-open popover anchored under a button. Rendered in a portal with fixed positioning
  * so it is never clipped by a scrolling toolbar.
  */
-export function Popover({ button, children, title, className, onOpen }: { button: ReactNode; children: (close: () => void) => ReactNode; title?: string; className?: string; onOpen?: () => void }) {
+export function Popover({ button, children, title, className, onOpen, right }: { button: ReactNode; children: (close: () => void) => ReactNode; title?: string; className?: string; onOpen?: () => void; /** At the right edge of the window instead of under the button, so what it changes stays visible. */ right?: boolean }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -41,8 +41,8 @@ export function Popover({ button, children, title, className, onOpen }: { button
     if (!open) return setAt(null);
     const r = ref.current!.getBoundingClientRect();
     const w = popRef.current?.offsetWidth ?? 0;
-    setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), top: r.bottom + 6 });
-  }, [open]);
+    setAt({ left: right ? window.innerWidth - w - 16 : Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), top: r.bottom + 6 });
+  }, [open, right]);
   return (
     <div className={`pop-wrap ${className ?? ''}`} ref={ref}>
       <button className={`tbtn${open ? ' active' : ''}`} title={title} aria-expanded={open} onMouseDown={(e) => e.preventDefault()} onClick={() => { if (!open) onOpen?.(); setOpen(!open); }}>

@@ -411,7 +411,7 @@ try {
   assert.ok(!JSON.stringify(await doc()).includes('/code'), '/code trigger removed');
   const codeCreated = await doc();
   await evaluate('active().commands.undo()'); await pause();
-  assert.deepEqual((await doc()).content[1], {type:'paragraph', attrs:{fontSize:null}, content:[{type:'text', text:'/code'}]}, 'undo restores the typed /code line');
+  assert.deepEqual((await doc()).content[1], {type:'paragraph', attrs:{fontSize:null, heading:null}, content:[{type:'text', text:'/code'}]}, 'undo restores the typed /code line');
   await evaluate('active().commands.redo()'); await pause();
   assert.deepEqual(await doc(), codeCreated, 'redo restores the code block');
   await send('Input.insertText', {text:'def policy(state):'}); await key('Enter');
@@ -970,7 +970,8 @@ try {
       d.slides[0].citations.push(id); }); }); })()`);
   const pages = () => evaluate(`store.getState().deck.slides.filter(s => s.kind === 'references').map(s => ({ id: s.id, title: s.elements.find(e => e.role === 'references-title').doc.content[0].content[0].text,
     refs: s.elements.find(e => e.role === 'references-list').doc.content.map(p => (p.content || []).map(t => t.text).join('')) }))`);
-  const est = (texts) => evaluate(`(async()=>{const m=await import('/src/model/referencesLayout.ts'); return {max: m.REFERENCES_MAX_LINES, lines: ${JSON.stringify(texts)}.map(m.estimateReferenceLines)};})()`);
+  const est = (texts) => evaluate(`(async()=>{const m=await import('/src/model/referencesLayout.ts'); const L=m.REFERENCES_LAYOUT, b={width: L.width, height: L.bottom - L.top, fontSize: L.fontSize, lineHeight: L.lineHeight, gap: 0}; return {max: b.height + b.gap, lines: ${JSON.stringify(texts)}.map((t) => m.estimateReferenceLines(t, b) * b.fontSize * b.lineHeight + b.gap)}; /* px */})()`);
+  assert.notEqual(await evaluate('store.getState().deck.design?.base'), 'academic', 'a presentation without the design (tests/design-tokens.mjs covers the other case)');
   assert.equal(await evaluate("store.getState().deck.slides.filter(s=>s.kind==='references').length"), 1);
   assert.equal((await pages()).length, 1);
   // Fits: a handful of short references stay on one slide.
@@ -991,7 +992,7 @@ try {
   assert.ok(ps.every(p => p.refs.length && p.refs.every(Boolean)), 'no empty pages or paragraphs');
   const e = await est(all); let k = 0;
   const pageLines = ps.map(p => { const n = p.refs.length; const sum = e.lines.slice(k, k + n).reduce((a, b) => a + b, 0); k += n; return sum; });
-  assert.ok(pageLines.every((n) => n <= e.max), 'each page within the estimated capacity: ' + pageLines + ' / ' + e.max);
+  assert.ok(pageLines.every((n) => n <= e.max + 0.1), 'each page within the estimated capacity: ' + pageLines + ' / ' + e.max);
   k = 0; ps.slice(0, -1).forEach((p, i) => { k += p.refs.length; assert.ok(pageLines[i] + e.lines[k] > e.max, 'greedy: the next reference would not have fit on page ' + (i + 1)); });
   assert.deepEqual(await evaluate("(() => { const d = store.getState().deck, r = d.slides.map((s, i) => s.kind === 'references' ? i : -1).filter(i => i >= 0); return [r.every((v, i) => i === 0 || v === r[i - 1] + 1), d.slides.at(-1).kind]; })()"), [true, 'thanks'], 'pages adjacent, before Thank You');
   // The estimate holds in the real layout: measured list heights stay above the footer area.
@@ -1098,8 +1099,15 @@ try {
   const fontSnapshot = await evaluate('JSON.stringify({deck: store.getState().deck, assets: store.getState().assets, current: store.getState().currentSlideId})');
   const familyOf = (sel) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw Error('Missing ' + ${JSON.stringify(sel)}); return getComputedStyle(e).fontFamily.split(',')[0].replace(/['"]/g, '').trim(); })()`);
   const thumbFamilies = () => evaluate("[...document.querySelectorAll('.thumb .tb-content')].map((e) => getComputedStyle(e).fontFamily.split(',')[0].replace(/['\"]/g, '').trim())");
-  const fontButtonText = (title) => evaluate(`document.querySelector('.propsbar button[title^="${title}"]').textContent`);
+  // The presentation font lives in the Design popover ("모두" also clears the fonts of single words); the font of selected text in the bar.
+  const openDesign = async () => { if (!await evaluate("!!document.querySelector('.design-panel')")) await click('.design-btn button'); await pause(150); };
+  const fontButtonText = async (title) => title === GLOBAL ? (await openDesign(), evaluate("document.querySelector('.design-fonts .on').textContent + ' ▾'")) : evaluate(`document.querySelector('.propsbar button[title^="${title}"]').textContent`);
   const pickFont = async (title, name) => {
+    if (title === GLOBAL) {
+      await openDesign(); await click(`[data-design="font:${name}"]`); await pause(200);
+      if (await evaluate("!!document.querySelector('[data-design=\"font-all\"]')")) await click('[data-design="font-all"]');
+      await pause(400); return;
+    }
     await click(`.propsbar button[title^="${title}"]`);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.pop .menu-item')].map((e) => e.textContent)"), ['NanumSquare', 'Pretendard', 'Noto Serif KR'], 'exactly three fonts');
     await evaluate(`[...document.querySelectorAll('.pop .menu-item')].find((e) => e.textContent === ${JSON.stringify(name)}).click()`); await pause(400);
@@ -1112,7 +1120,7 @@ try {
   await until(() => evaluate('!!active()'), 'Font editor');
   const fontElId = await evaluate('store.getState().editingId');
   await evaluate('store.getState().stopEditing(); store.getState().select([])'); await pause(300);
-  assert.equal(await evaluate("(() => { const f = document.querySelector('.propsbar .font-btn'), t = document.querySelector('.propsbar button[title^=\"Theme:\"]'); return !!(f.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING); })()"), true, 'font selector sits left of Theme');
+  assert.equal(await evaluate("(() => { const f = document.querySelector('.propsbar .design-btn'), t = document.querySelector('.propsbar button[title^=\"Theme:\"]'); return !!(f.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING); })()"), true, 'the design button (with the font) sits left of Theme');
   assert.equal(await fontButtonText(GLOBAL), 'NanumSquare ▾', 'NanumSquare is the default');
   assert.equal(await familyOf('.slide.editable .tb-content'), 'NanumSquare');
   // Three genuinely different bundled fonts (loaded from the app's own files, not a fallback).
@@ -1176,14 +1184,14 @@ try {
   await evaluate(`store.getState().loadDeck(${JSON.stringify(legacy)}, store.getState().assets); store.getState().goToSlide(${JSON.stringify(fontSlideId)})`); await pause(400);
   assert.equal(await familyOf('.slide.editable .tb-content'), 'NanumSquare', 'files without font metadata open in NanumSquare');
   await evaluate(`store.getState().loadDeck(JSON.parse(${JSON.stringify(fontFile)}), store.getState().assets); store.getState().goToSlide(${JSON.stringify(fontSlideId)})`); await pause(400);
-  // Top selector again → overwrites the range font everywhere; undo restores it in one step.
+  // Font again, then "모두" → overwrites the range font everywhere; undo restores it in one step.
   await pickFont(GLOBAL, 'NanumSquare');
   assert.equal(await evaluate('store.getState().deck.fontFamily'), undefined, 'default font is stored as no metadata');
   assert.equal(await evaluate("JSON.stringify(store.getState().deck.slides).includes('fontFamily')"), false, 'every per-range font was overwritten');
   assert.ok((await thumbFamilies()).every((f) => f === 'NanumSquare'));
-  await evaluate('store.getState().undo()'); await pause(300);
+  await evaluate('store.getState().undo(); store.getState().undo()'); // "모두", then the font await pause(300);
   assert.equal(await evaluate('store.getState().deck.fontFamily'), 'Pretendard'); assert.equal(await evaluate("JSON.stringify(store.getState().deck.slides).includes('Noto Serif KR')"), true, 'undo restores the range font');
-  await evaluate('store.getState().redo()'); await pause(300);
+  await evaluate('store.getState().redo(); store.getState().redo()'); await pause(300);
   assert.equal(await evaluate("JSON.stringify(store.getState().deck.slides).includes('fontFamily')"), false);
   // Back to the state the following checks expect.
   await evaluate(`(() => { const s = JSON.parse(${JSON.stringify(fontSnapshot)}); store.getState().loadDeck(s.deck, s.assets); store.getState().goToSlide(s.current); })()`); await pause(400);

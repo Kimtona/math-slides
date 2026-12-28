@@ -4,6 +4,7 @@ import { areaHints, type AreaHint } from '../model/layout/hints';
 import type { AreaBox } from '../model/layout/drop';
 import { isSlotted, layoutRoot } from '../model/layout/presets';
 import { anchorAt, followTargets, frameOf, type RowEdges } from '../model/anchor';
+import { designSlide, hasDesign } from '../model/deckDesign';
 import { classicDeckDesign, tokensOf } from '../model/design';
 
 /** Runs the layout engine for the store. Without a measurer (headless tests, before startup) geometry stays as it is. */
@@ -70,7 +71,7 @@ export const anchorTo = (deck: Deck, mark: SlideElement, target: SlideElement, a
 /** Lays out the slides an edit touched (all of them when the design or font changed, or with `all`). */
 function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; all?: boolean } = {}): Deck {
   if (prev === next && !opts.all) return next;
-  if (!next.slides.some((s) => s.layout)) return next;
+  if (!hasDesign(next) && !next.slides.some((s) => s.layout)) return next;
   let deck = next.design ? next : { ...next, design: classicDeckDesign() };
   const all = opts.all || !prev || prev.design !== deck.design || prev.fontFamily !== deck.fontFamily;
   if (!all && prev!.slides === deck.slides) return deck;
@@ -79,9 +80,9 @@ function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opt
   let changed = false;
   const slides = deck.slides.map((s) => {
     const old = before.get(s.id);
-    if (!layoutRoot(s) || (!all && old === s)) return s;
-    const marked = prev === next ? s : markOverrides(old, s);
-    const r = ctx ? layoutSlide(marked, ctx).slide : marked;
+    if (!all && old === s) return s;
+    const marked = designSlide(prev === next || !layoutRoot(s) ? s : markOverrides(old, s), deck, prev?.design);
+    const r = ctx && layoutRoot(marked) ? layoutSlide(marked, ctx).slide : marked;
     if (r !== s) changed = true;
     return r;
   });

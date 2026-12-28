@@ -1,6 +1,6 @@
 import { memo, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from '../store/store';
-import type { PMNode } from '../model/types';
+import type { HeadingAttrs, PMNode } from '../model/types';
 import { renderTex, type MathColors } from '../math/mathjax';
 import { inlineCodeStyle } from '../editor/formattingMarks';
 import { blockTypeInfo } from '../model/academicBlocks';
@@ -54,10 +54,11 @@ function renderParagraph(n: PMNode, key: number, ctx: Ctx, linkHref?: string): R
   const c = n.content ?? [];
   // ProseMirror adds a trailing <br> to empty paragraphs and after a final hard break.
   const trailing = !c.length || c[c.length - 1].type === 'hardBreak' ? <br className="ProseMirror-trailingBreak" /> : null;
+  const h = n.attrs?.heading as HeadingAttrs | null | undefined;
   const fs = n.attrs?.fontSize;
   const inline = c.map((x, i) => renderNode(x, i, ctx));
   return (
-    <p key={key} style={fs ? { fontSize: fs } : undefined}>
+    <p key={key} style={fs || h ? { fontSize: fs || undefined, color: h?.color, fontWeight: h?.weight } : undefined}>
       {linkHref ? <a className="toc-link" href={linkHref}>{inline}</a> : inline}{trailing}
     </p>
   );

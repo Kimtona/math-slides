@@ -1,6 +1,5 @@
-import { presetHex } from '../colors';
-import { DEFAULT_DESIGN } from '../design';
-import { DEFAULT_TEXT_COLOR, TEMPLATE_TEXT } from '../defaults';
+import { DEFAULT_DESIGN, type DesignTokens } from '../design';
+import { isDefaultTextColor, TEMPLATE_TEXT } from '../defaults';
 import type { LayoutId, LayoutSlot, Slide, SlideElement } from '../types';
 import { isDocEmpty, plainText } from '../../editor/docUtils';
 import { areaNames, isSlotted, LAYOUT_PRESETS, layoutRoot } from './presets';
@@ -10,7 +9,6 @@ import { areaNames, isSlotted, LAYOUT_PRESETS, layoutRoot } from './presets';
  * is stacked in the last one. Only untouched template texts ("내용을 입력하세요") are dropped; the editor shows hints instead.
  */
 const HINT_TEXTS = new Set([TEMPLATE_TEXT.subtitle, TEMPLATE_TEXT.contentTitle, TEMPLATE_TEXT.contentBody]);
-const DEFAULT_COLORS = new Set([DEFAULT_TEXT_COLOR, presetHex('Dark Gray')].map((c) => c.toLowerCase()));
 
 /** Marks linked to something stay with it instead of becoming content of their own. */
 const slottable = (e: SlideElement) => !e.anchor && (e.type === 'text' || e.type === 'image' || e.type === 'table');
@@ -50,7 +48,7 @@ export function slotFor(slide: Slide, el: SlideElement): LayoutSlot | null {
 
 const freed = <T extends SlideElement>(e: T): T => { const { slot: _s, captionFrame: _c, ...rest } = e; return rest as T; };
 
-export function applyPreset(slide: Slide, preset: LayoutId): Slide {
+export function applyPreset(slide: Slide, preset: LayoutId, colors: DesignTokens['color'] = DEFAULT_DESIGN.color): Slide {
   const names = readingOrder(areaNames(LAYOUT_PRESETS[preset].root));
   const hadLayout = !!layoutRoot(slide);
   const oldNames = readingOrder(areaNames(layoutRoot(slide)));
@@ -84,12 +82,12 @@ export function applyPreset(slide: Slide, preset: LayoutId): Slide {
     const slot = slots.get(e.id);
     if (!slot) return e.slot ? freed(e) : e;
     // A color the user gave the whole box survives the first conversion; sizes and alignment come from the design.
-    const ownColor = !e.slot && e.type === 'text' && !DEFAULT_COLORS.has(e.style.color.toLowerCase()) && !e.styleOverrides?.includes('color');
+    const ownColor = !e.slot && e.type === 'text' && !isDefaultTextColor(e.style.color) && !e.styleOverrides?.includes('color');
     return { ...e, slot, ...(ownColor ? { styleOverrides: [...(e.styleOverrides ?? []), 'color'] } : {}) } as SlideElement;
   });
 
   // The preset's own background replaces another preset's, never a color the user picked.
-  const bg = (id: LayoutId | undefined) => DEFAULT_DESIGN.color[(id && LAYOUT_PRESETS[id]?.background) || 'background'];
+  const bg = (id: LayoutId | undefined) => colors[(id && LAYOUT_PRESETS[id]?.background) || 'background'];
   const plain = slide.background.toLowerCase() === bg(slide.layout?.preset).toLowerCase() || slide.background.toLowerCase() === '#ffffff';
   const next: Slide = { ...slide, elements, layout: { preset }, background: plain ? bg(preset) : slide.background };
   if (!next.kind || next.kind === 'title' || next.kind === 'thanks') {

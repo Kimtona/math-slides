@@ -16,7 +16,7 @@ export const canCaption = (el: SlideElement) => !(el.type === 'text' && el.role)
  */
 export function captionBox(el: SlideElement): CSSProperties {
   // Slotted: centered under the element across its whole layout area, so its height does not depend on the picture's width.
-  if (el.captionFrame) return { left: el.captionFrame.dx, width: el.captionFrame.w, textAlign: 'center', fontSize: DEFAULT_DESIGN.caption.size, marginTop: DEFAULT_DESIGN.caption.gap };
+  if (el.captionFrame) return { left: el.captionFrame.dx, width: el.captionFrame.w, textAlign: 'center', fontSize: el.captionFrame.size ?? DEFAULT_DESIGN.caption.size, marginTop: DEFAULT_DESIGN.caption.gap };
   if (el.type !== 'line') return {};
   const w = Math.max(el.w, LINE_CAPTION_MIN_W);
   const left = Math.min(Math.max(el.x + (el.w - w) / 2, 0), SLIDE_W - w) - el.x;

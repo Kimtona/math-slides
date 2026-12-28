@@ -13,7 +13,7 @@ const PILL = { h: 20, up: 25 };
 
 export function areaHints(slide: Slide, ctx: LayoutContext): AreaHint[] {
   const root = layoutRoot(slide);
-  if (!root) return [];
+  if (!root || slide.kind === 'subtitle' || slide.kind === 'references') return []; // generated slides have nothing to fill in
   const filled = slide.elements.filter((e) => isSlotted(slide, e));
   const empty = areaNames(root).filter((n) => !filled.some((e) => e.slot!.area === n));
   if (!empty.length) return [];

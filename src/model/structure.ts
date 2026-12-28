@@ -3,7 +3,9 @@ import type { Deck, PMNode, Section, Slide, TextElement } from './types';
 import { newReferencesSlide, newSubtitleSlide, referencesListElement, referencesSlideId, referencesTitleText, subtitleElement, subtitleSlideId } from './defaults';
 import { plainText } from '../editor/docUtils';
 import { displayCitation } from '../citations/format';
-import { paginateReferences } from './referencesLayout';
+import { paginateReferences, referencesBox, type ReferencesBox } from './referencesLayout';
+import { generatedArea, hasDesign } from './deckDesign';
+import { tokensOf } from './design';
 
 // Structural relationships, kept consistent after every edit (runs inside commit/live, so each
 // undo snapshot is consistent too):
@@ -43,6 +45,9 @@ export function tocSections(doc: PMNode): { id: string; title: string }[] {
   }
   return out;
 }
+
+/** A generated text that comes back on a slide that follows the design goes to its area. */
+const inPlace = (s: Draft<Slide>, el: TextElement) => { const area = generatedArea(s as Slide, el.role!); return (area ? { ...el, slot: { area, order: 0 } } : el) as Draft<TextElement>; };
 
 function reconcileToc(d: Draft<Deck>) {
   const toc = findToc(d as Deck);
@@ -85,7 +90,7 @@ function reconcileToc(d: Draft<Deck>) {
       const role = which === 'current' ? 'subtitle-current' : 'subtitle-next';
       const idx = s.elements.findIndex((e) => e.type === 'text' && e.role === role);
       if (text === null) { if (idx >= 0) s.elements.splice(idx, 1); return; }
-      if (idx < 0) s.elements.push(subtitleElement(s.id, which) as Draft<TextElement>);
+      if (idx < 0) s.elements.push(inPlace(s, subtitleElement(s.id, which)));
       const el = s.elements[idx >= 0 ? idx : s.elements.length - 1] as Draft<TextElement>;
       const doc = docOf(para(text));
       if (!same(el.doc, doc)) el.doc = doc as Draft<PMNode>;
@@ -120,10 +125,10 @@ export const referencesSlides = (deck: Deck) => deck.slides.filter((s) => s.kind
 
 const textRole = (s: Draft<Slide>, role: string) => s.elements.find((e) => e.type === 'text' && e.role === role) as Draft<TextElement> | undefined;
 
-function reconcileReferences(d: Draft<Deck>) {
+function reconcileReferences(d: Draft<Deck>, box?: ReferencesBox) {
   const sorted = [...usedCitations(d as Deck)].sort((a, b) => firstAuthorKey(d as Deck, a).localeCompare(firstAuthorKey(d as Deck, b)));
   // Pages of citation ids, assigned by estimated rendered height (see referencesLayout.ts).
-  const pages = paginateReferences(sorted.map((id) => ({ id, text: displayCitation(d.citations![id]) }))).map((p) => p.map((x) => x.id));
+  const pages = paginateReferences(sorted.map((id) => ({ id, text: displayCitation(d.citations![id]) })), box).map((p) => p.map((x) => x.id));
   // Page n lives on slide `references-n`; the first existing References slide stands in for page 1 (older decks, any id).
   const existing = d.slides.filter((s) => s.kind === 'references');
   const slideFor = (page: number) => existing.find((s) => s.id === referencesSlideId(page))
@@ -142,7 +147,7 @@ function reconcileReferences(d: Draft<Deck>) {
     }
     placed.push(slide);
     let list = textRole(slide, 'references-list');
-    if (!list) { slide.elements.push(referencesListElement(slide.id) as Draft<TextElement>); list = textRole(slide, 'references-list')!; }
+    if (!list) { slide.elements.push(inPlace(slide, referencesListElement(slide.id))); list = textRole(slide, 'references-list')!; }
     const title = textRole(slide, 'references-title');
     const titleDoc = docOf(para(referencesTitleText(page)));
     if (title && !same(title.doc, titleDoc)) title.doc = titleDoc as Draft<PMNode>;
@@ -163,10 +168,10 @@ function reconcileReferences(d: Draft<Deck>) {
 
 /** Bring Sub-title and References slides in line with the TOC and citation usage. */
 export function reconcileStructure(prev: Deck | null, next: Deck): Deck {
-  if (prev && prev.slides === next.slides && prev.citations === next.citations) return next;
+  if (prev && prev.slides === next.slides && prev.citations === next.citations && prev.design === next.design) return next;
   return produce(next, (d) => {
     reconcileToc(d);
-    reconcileReferences(d);
+    reconcileReferences(d, hasDesign(next) ? referencesBox(tokensOf(next)) : undefined);
   });
 }
 

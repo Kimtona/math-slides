@@ -42,7 +42,7 @@ interface ElementBase {
   /** Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it. */
   slot?: LayoutSlot;
   /** Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element. */
-  captionFrame?: { dx: number; w: number };
+  captionFrame?: { dx: number; w: number; /** px, when the design's caption size is not the standard one. */ size?: number };
   /** Link to another element of the slide that this one follows (see model/anchor). Absent = independent. */
   anchor?: Anchor;
   /** The user removed a link by hand: never link this element automatically again. */
@@ -65,7 +65,24 @@ export interface DeckDesign {
   base: 'academic' | 'classic';
   /** px sizes that replace the base's own. */
   sizes?: { deckTitle?: number; title?: number; heading?: number; body?: number };
+  // The user's choices for the whole presentation (Design popover). Absent = the standard value.
+  /** All text sizes together. */
+  scale?: 'small' | 'large';
+  /** Slide margins and the gaps between areas. */
+  margins?: 'narrow' | 'wide';
+  /** Line and paragraph spacing of running text. */
+  spacing?: 'tight' | 'loose';
+  /** Accent color (#rrggbb): headings, section slides and their background. */
+  accent?: string;
+  /** Slide number: absent = "3/12", 'number' = "3". */
+  pageNumber?: 'number' | 'none';
 }
+
+/** Everything that decides how a presentation looks, independent of its content: can be read from one deck and applied to another. */
+export interface DeckTheme { design: DeckDesign; fontFamily?: string; themeColor?: string }
+
+/** A line made with #, ##, ###, #### (paragraph attribute `heading`, next to its px `fontSize`). */
+export interface HeadingAttrs { level: number; /** Set by the design. */ color?: string; weight?: number; /** The user changed the size of this line: the design leaves it alone. */ own?: true }
 
 export interface SlideLayout {
   preset: LayoutId;

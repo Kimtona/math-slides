@@ -10,12 +10,13 @@ import { DEFAULT_TEXT_COLOR, emptyDoc, shapeTextStyle } from '../model/defaults'
 import { getConfig, subscribeConfig } from '../model/config';
 import { cropOf, imageRadius, isCropped, sourceRect } from '../model/imageCrop';
 import { SLIDE_H, SLIDE_W } from '../model/types';
-import { activeTextColor, activeTextFont, markActive, setDeckFont, setSelectionFont, setTextStyle, toggleList, toggleMark } from './textFormat';
-import { SLIDE_FONTS, deckFont, type SlideFont } from '../model/fonts';
+import { activeTextColor, activeTextFont, markActive, setSelectionFont, setTextStyle, toggleList, toggleMark } from './textFormat';
+import { SLIDE_FONTS, type SlideFont } from '../model/fonts';
 import { HighlightButton, PaletteColorButton, ShapeFillButton, TextColorButton, ThemeColorButton } from './TextColorPalette';
 import { alignSelection, distributeSelection } from '../canvas/arrange';
 import { duplicateSelection } from '../canvas/insert';
 import { isSlotted, layoutRoot, LAYOUT_PRESETS } from '../model/layout/presets';
+import { DesignButton } from './DesignButton';
 import { CaptionButton } from './CaptionButton';
 import { TableProps } from './TableProps';
 import { openLinkPopover } from '../editor/linkMark';
@@ -117,7 +118,7 @@ function TextProps({ el, editing, box = true }: { el: TextElement; editing: bool
       <NumberField value={size} min={6} max={300} title={inCode ? '코드 블록 글자 크기 (px)' : inChars ? '선택한 글자 크기 (px)' : inBlock || inLine ? '선택한 줄의 글자 크기 (px)' : lineSize ? '이 줄의 글자 크기 (px)' : '글자 크기 (px)'} onChange={setSize} />
       <Btn title="글자 크게" onClick={() => setSize(size + 2)}>+</Btn>
       <Sep />
-      <FontButton title="선택한 텍스트 글꼴 (전체 글꼴은 슬라이드 빈 곳 선택 후 상단 '글꼴')" value={activeTextFont(el, editing)} onChange={setSelectionFont} />
+      <FontButton title="선택한 텍스트 글꼴 (전체 글꼴은 슬라이드 빈 곳 선택 후 상단 '디자인')" value={activeTextFont(el, editing)} onChange={setSelectionFont} />
       <Sep />
       <Btn title="굵게 ⌘B" active={markActive('bold', el, editing)} onClick={() => toggleMark('bold')}><b>B</b></Btn>
       <Btn title="기울임 ⌘I" active={markActive('italic', el, editing)} onClick={() => toggleMark('italic')}><i style={{ fontFamily: 'serif' }}>I</i></Btn>
@@ -315,8 +316,7 @@ export function PropsBar() {
           <Sep />
           <Btn wide title="이 슬라이드의 레이아웃 ( / )" onClick={() => useStore.setState({ layoutPicker: 'change' })}>레이아웃: {slide.layout ? LAYOUT_PRESETS[slide.layout.preset]?.label ?? '자유 배치' : '자유 배치'}</Btn>
           <Sep />
-          <span className="small-label">글꼴</span>
-          <FontButton title="프레젠테이션 전체 글꼴 — 모든 슬라이드의 모든 텍스트에 적용" value={deckFont(deck.fontFamily)} onChange={setDeckFont} />
+          <DesignButton />
           <ThemeColorButton value={themeColorOf(deck)} onChange={(c) => useStore.getState().commit((d) => { d.themeColor = c; })} />
           <PaletteColorButton title="슬라이드 배경" label={<span className="small-label">배경색</span>} value={slide.background}
             onChange={(c) => useStore.getState().commit((d) => { d.slides[slideIdx].background = c; })} />
