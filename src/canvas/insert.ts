@@ -4,7 +4,9 @@ import { newEmoji, newLine, newShape, newText, uid } from '../model/defaults';
 import { currentSlide, useStore } from '../store/store';
 import { saveAsset } from '../store/persistence';
 import { newTable } from '../model/table';
-import { textToDoc } from '../editor/docUtils';
+import { isDocEmpty, textToDoc } from '../editor/docUtils';
+import { areaNames, layoutRoot } from '../model/layout/presets';
+import { emptyMediaAreas } from '../model/layout/drop';
 
 const IMAGE_TYPES = /^image\/(png|jpe?g|webp|gif|svg\+xml|bmp|avif)$/;
 
@@ -40,10 +42,26 @@ export const isImageFile = (f: File) => IMAGE_TYPES.test(f.type);
 /** Slot for new content placed into an area of the slide's layout (absent = placed freely). */
 const inArea = (area: string | undefined, order = 0): { slot?: LayoutSlot } => (area ? { slot: { area, order } } : {});
 
-/** Insert image files. Each image is fit into 70% of the slide (never upscaled past its pixel size / 1). */
+/**
+ * Empty areas of the current slide that take new pictures or tables by themselves. An empty text box being typed in counts as
+ * empty and comes first: it is closed here, so the content takes its place.
+ */
+function openAreas(): string[] {
+  const st = useStore.getState();
+  const el = currentSlide().elements.find((e) => e.id === st.editingId);
+  const here = el?.type === 'text' && el.slot && isDocEmpty(el.doc) ? el.slot.area : undefined;
+  if (here) st.stopEditing();
+  return emptyMediaAreas(currentSlide(), areaNames(layoutRoot(currentSlide())), here);
+}
+
+/**
+ * Insert image files. Without a place of their own (`at` = dropped there, `area` = chosen area) they fill the empty areas of the
+ * slide's layout; if there is none, each is placed freely, fit into 70% of the slide (never upscaled past its pixel size).
+ */
 export async function insertImageFiles(files: File[], at?: { x: number; y: number }, area?: string) {
   const imgs = files.filter(isImageFile);
   if (!imgs.length) return;
+  const slideId = useStore.getState().currentSlideId;
   const els: ImageElement[] = [];
   let k = 0;
   for (const f of imgs) {
@@ -52,9 +70,13 @@ export async function insertImageFiles(files: File[], at?: { x: number; y: numbe
     const s = Math.min(1, maxW / a.width, maxH / a.height);
     const w = Math.round(a.width * s), h = Math.round(a.height * s);
     const cx = (at?.x ?? SLIDE_W / 2) + k * 24, cy = (at?.y ?? SLIDE_H / 2) + k * 24;
-    els.push({ id: uid(), type: 'image', assetId: a.id, w, h, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), ...inArea(area, k) });
+    els.push({ id: uid(), type: 'image', assetId: a.id, w, h, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2) });
     k++;
   }
+  if (useStore.getState().currentSlideId !== slideId) useStore.getState().goToSlide(slideId); // large files: the user may have moved on
+  const areas = area ? [area] : at ? [] : openAreas();
+  // One picture per empty area; the rest is stacked in the last one.
+  if (areas.length) els.forEach((e, i) => { const n = Math.min(i, areas.length - 1); Object.assign(e, inArea(areas[n], i - n)); });
   useStore.getState().addElements(els);
 }
 
@@ -105,7 +127,7 @@ export function insertShape(kind: ShapeKind) {
 }
 
 /** A default 3×3 table at the slide center (offset when other tables already sit there); selected, not text-edited. */
-export function insertTable(area?: string) {
+export function insertTable(area: string | undefined = openAreas()[0]) {
   const taken = currentSlide().elements.filter((e) => e.type === 'table').length;
   useStore.getState().addElements([{ ...newTable(SLIDE_W / 2 + (taken % 6) * 24, SLIDE_H / 2 + (taken % 6) * 24), ...inArea(area) }]);
 }

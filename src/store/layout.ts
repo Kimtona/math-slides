@@ -1,12 +1,15 @@
 import type { Asset, Deck, ID, Slide, SlideElement } from '../model/types';
-import { layoutSlide, type LayoutContext, type LayoutIssue, type Measurer } from '../model/layout/engine';
+import { layoutSlide, type LayoutContext, type LayoutIssue, type Measurer, type SplitBox } from '../model/layout/engine';
 import { areaHints, type AreaHint } from '../model/layout/hints';
+import type { AreaBox } from '../model/layout/drop';
 import { isSlotted, layoutRoot } from '../model/layout/presets';
 import { classicDeckDesign, tokensOf } from '../model/design';
 
 /** Runs the layout engine for the store. Without a measurer (headless tests, before startup) geometry stays as it is. */
 let measurerFor: ((fontFamily?: string) => Measurer) | null = null;
-let info = new WeakMap<Slide, { design: unknown; font: unknown; issues: LayoutIssue[]; hints: AreaHint[] }>();
+/** What the editor draws on a slide with a layout. */
+export interface LayoutInfo { issues: LayoutIssue[]; hints: AreaHint[]; areas: AreaBox[]; splits: SplitBox[] }
+let info = new WeakMap<Slide, LayoutInfo & { design: unknown; font: unknown }>();
 
 export function setLayoutMeasurer(fn: typeof measurerFor) { measurerFor = fn; forgetLayoutInfo(); }
 export function forgetLayoutInfo() { info = new WeakMap(); }
@@ -62,13 +65,18 @@ export function layoutDeck(prev: Deck | null, next: Deck, assets: Record<ID, Ass
   return deck;
 }
 
-/** Overflow and empty areas of a slide, for the editor. Derived, never stored. */
-export function layoutInfo(deck: Deck, slide: Slide, assets: Record<ID, Asset>): { issues: LayoutIssue[]; hints: AreaHint[] } {
+/** Overflow, areas and boundaries of a slide, for the editor. Derived, never stored. */
+export function layoutInfo(deck: Deck, slide: Slide, assets: Record<ID, Asset>): LayoutInfo {
   const ctx = layoutRoot(slide) ? context(deck, assets) : null;
-  if (!ctx) return { issues: [], hints: [] };
+  if (!ctx) return { issues: [], hints: [], areas: [], splits: [] };
   const hit = info.get(slide);
   if (hit && hit.design === deck.design && hit.font === deck.fontFamily) return hit;
-  const made = { design: deck.design, font: deck.fontFamily, issues: layoutSlide(slide, ctx).issues, hints: areaHints(slide, ctx) };
+  const { issues, areas: boxes, splits } = layoutSlide(slide, ctx), hints = areaHints(slide, ctx);
+  const areas: AreaBox[] = [
+    ...hints.map((h) => ({ area: h.area, box: h.box, empty: true, pill: h.compact })),
+    ...Object.entries(boxes).filter(([area]) => !hints.some((h) => h.area === area)).map(([area, box]) => ({ area, box, empty: false })),
+  ];
+  const made = { design: deck.design, font: deck.fontFamily, issues, hints, areas, splits };
   info.set(slide, made);
   return made;
 }

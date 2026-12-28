@@ -26,7 +26,9 @@ export interface LayoutContext {
   frozen?: ReadonlySet<ID>;
 }
 export interface LayoutIssue { area: string; kind: 'too-tall' | 'too-wide' }
-export interface LayoutResult { slide: Slide; areas: Record<string, Box>; issues: LayoutIssue[] }
+/** A split whose proportions the user can change. `edges[i]` = center of the gap behind part i. */
+export interface SplitBox { name: string; kind: 'rows' | 'columns'; box: Box; shares: number[]; edges: number[]; /** Length the shares divide (without the gaps). */ free: number }
+export interface LayoutResult { slide: Slide; areas: Record<string, Box>; splits: SplitBox[]; issues: LayoutIssue[] }
 
 /**
  * What the engine places. Today a block is one element; a future group of shapes/arrows becomes one block with several
@@ -38,7 +40,7 @@ const isEquation = (doc: PMNode) => !!doc.content?.length && doc.content.every((
 
 export function layoutSlide(slide: Slide, ctx: LayoutContext): LayoutResult {
   const root = layoutRoot(slide);
-  if (!slide.layout || !root) return { slide, areas: {}, issues: [] };
+  if (!slide.layout || !root) return { slide, areas: {}, splits: [], issues: [] };
   const base = ctx.tokens ?? DEFAULT_DESIGN;
   const t = slide.layout.density === 'compact' ? compactDesign(base) : base;
   // Auto Fit of tables looks at the whole slide (text below a table must still fit): the largest size that solves the most.
@@ -56,6 +58,14 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
   const issues: LayoutIssue[] = [];
   const areas: Record<string, Box> = {};
   const placed = new Map<ID, SlideElement>();
+  const splits: SplitBox[] = [];
+  /** Two rows of the same columns (headings, texts) have one boundary, so they count as one split. */
+  const addSplit = (s: SplitBox) => {
+    const same = splits.find((x) => x.name === s.name);
+    if (!same) { splits.push(s); return; }
+    const y = Math.min(same.box.y, s.box.y), bottom = Math.max(same.box.y + same.box.h, s.box.y + s.box.h);
+    same.box = { ...same.box, y, h: bottom - y };
+  };
 
   const blocksOf = (name: string): Block[] => slide.elements
     .filter((e) => e.slot?.area === name && isSlotted(slide, e))
@@ -137,9 +147,12 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
     return { w: Math.round(iw), h: Math.round(iw / ratio) };
   };
 
-  const widths = (n: SplitSpec, w: number): number[] => {
+  const sharesOf = (n: SplitSpec): number[] => {
     const own = n.name ? slide.layout!.ratios?.[n.name] : undefined;
-    const r = own?.length === n.children.length && own.every((x) => x > 0) ? own : n.children.map((c) => (typeof c.size === 'number' ? c.size : 1));
+    return own?.length === n.children.length && own.every((x) => x > 0) ? own : n.children.map((c) => (typeof c.size === 'number' ? c.size : 1));
+  };
+  const widths = (n: SplitSpec, w: number): number[] => {
+    const r = sharesOf(n);
     const free = w - (n.children.length - 1) * t.space[n.gap], sum = r.reduce((a, b) => a + b, 0);
     return r.map((x) => Math.round((free * x) / sum));
   };
@@ -150,20 +163,27 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
     if (n.kind === 'area') return placeArea(n, box);
     if (n.kind === 'columns') {
       let x = box.x;
-      const ws = widths(n, box.w);
+      const ws = widths(n, box.w), edges: number[] = [];
       n.children.forEach((c, i) => {
         const last = i === n.children.length - 1;
         place(c, { x, y: box.y, w: last ? box.x + box.w - x : ws[i], h: box.h });
         x += ws[i] + t.space[n.gap];
+        if (!last) edges.push(x - t.space[n.gap] / 2);
       });
+      if (n.name) addSplit({ name: n.name, kind: 'columns', box, shares: sharesOf(n), edges, free: box.w - (n.children.length - 1) * t.space[n.gap] });
       return;
     }
     // Rows: empty parts that only exist for their content take no space (a missing title or heading leaves no hole).
     const kids = n.children.filter((c) => c.size !== 'auto' || !isEmpty(c));
     const gap = t.space[n.gap], free = box.h - Math.max(0, kids.length - 1) * gap;
-    const own = n.name ? slide.layout!.ratios?.[n.name] : undefined;
+    const own = n.name ? sharesOf(n) : null, edges: number[] = [];
     const shares = kids.map((c, i) => (typeof c.size === 'number' ? (own?.length === kids.length ? own[i] : c.size) : 0));
+    // A part with a picture can shrink: it gets what the texts leave, so they always keep their room.
+    const flexible = (c: LayoutNode) => c.kind === 'area' && c.size === 'auto' && blocksOf(c.name).some((b) => b.sizing === 'aspect');
     const auto = kids.map((c) => (c.size === 'auto' ? natural(c, box.w) : 0));
+    const fixed = auto.reduce((s, h, i) => s + (flexible(kids[i]) ? 0 : h), 0);
+    const sharing = kids.filter((c) => flexible(c) || c.size !== 'auto').length;
+    kids.forEach((c, i) => { if (flexible(c)) auto[i] = Math.min(auto[i], Math.max(0, (free - fixed) / sharing)); });
     const used = auto.reduce((a, b) => a + b, 0), sum = shares.reduce((a, b) => a + b, 0);
     let y = box.y + (n.valign === 'center' && !sum ? Math.max(0, Math.round((free - used) / 2)) : 0);
     kids.forEach((c, i) => {
@@ -172,7 +192,9 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
       const h = c.size === 'auto' ? Math.min(auto[i], room) : Math.max(0, Math.round(((free - used) * shares[i]) / sum));
       place(c, { x: box.x, y, w: box.w, h });
       y += h + gap;
+      if (i < kids.length - 1) edges.push(y - gap / 2);
     });
+    if (n.name) addSplit({ name: n.name, kind: 'rows', box, shares, edges, free: free - used });
   };
 
   const placeArea = (spec: AreaSpec, box: Box) => {
@@ -209,7 +231,7 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
     changed = true;
     return next;
   });
-  return { slide: changed ? { ...slide, elements } : slide, areas, issues };
+  return { slide: changed ? { ...slide, elements } : slide, areas, splits, issues };
 }
 
 const without = <T extends object>(o: T, keys: readonly string[] = []) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) as Partial<T>;

@@ -11,7 +11,7 @@ export function movable(els: SlideElement[]): SlideElement[] {
   if (els.length && !free.length) flash(LAYOUT_HOLDS);
   return free;
 }
-export const LAYOUT_HOLDS = '레이아웃이 위치를 정하는 요소입니다. 직접 옮기려면 오른쪽 위 ‘자유 배치’를 누르세요';
+export const LAYOUT_HOLDS = '레이아웃이 위치를 정하는 요소입니다. 끌면 다른 영역으로, ⌘를 누르고 끌면 자유 배치로 옮깁니다';
 
 export type AlignKind = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom';
 

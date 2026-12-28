@@ -5,6 +5,7 @@ import { emptyDoc, isTemplatePlaceholder, newText, uid } from '../model/defaults
 import { newLayoutSlide, newLayoutThanksSlide, newLayoutTitleSlide, newLayoutTocSlide, newPresentation } from '../model/layout/slides';
 import { applyPreset, freeElement, slotFor } from '../model/layout/remap';
 import { isSlotted } from '../model/layout/presets';
+import { placeAt, swapPlaces, type DropTarget } from '../model/layout/drop';
 import { forgetLayoutInfo, layoutDeck } from './layout';
 import { plainText } from '../editor/docUtils';
 import type { Guide } from '../model/geometry';
@@ -47,6 +48,8 @@ export interface AppState {
   cropEditId: ID | null;
   focusArea: 'canvas' | 'navigator';
   guides: Guide[];
+  /** Content being dragged to another place of the layout: drawn shifted, nothing is stored until it is dropped. */
+  slotDrag: { ids: ID[]; dx: number; dy: number; target: DropTarget | null } | null;
   exportMode: null | 'print' | 'measure';
   presenting: boolean;
   /** Layout chooser: for the current slide, or for a new one. */
@@ -93,6 +96,10 @@ export interface AppState {
   fillArea: (area: string, equation?: boolean) => void;
   /** Takes the selected elements out of the layout / puts them (back) into it. */
   setFree: (ids: ID[], free: boolean) => void;
+  /** Moves elements to a place in an area of the layout (one undo step). */
+  dropInto: (ids: ID[], target: Pick<DropTarget, 'area' | 'index' | 'swap'>) => void;
+  /** Proportions of a split of the current slide's layout; null = those of the layout. */
+  setRatios: (name: string, shares: number[] | null, live?: boolean) => void;
   /** Drops the style the user set by hand, so the design decides again. */
   resetStyle: (ids: ID[]) => void;
   /** After fonts finished loading: measure and place again, without an undo step. */
@@ -192,6 +199,7 @@ export const useStore = create<AppState>()((set, get) => {
     cropEditId: null,
     focusArea: 'canvas',
     guides: [],
+    slotDrag: null,
     exportMode: null,
     presenting: false,
     layoutPicker: null,
@@ -450,6 +458,22 @@ export const useStore = create<AppState>()((set, get) => {
           if (free) s.elements[i] = freeElement(s.elements[i]);
           else if (!isSlotted(s, s.elements[i])) { const slot = slotFor(s, s.elements[i]); if (slot) s.elements[i].slot = slot; }
         }
+      });
+    },
+    dropInto: (ids, { area, index, swap }) => {
+      const { currentSlideId, deck } = get();
+      const slide = findSlide(deck, currentSlideId)!;
+      const next = swap ? swapPlaces(slide, ids[0], swap) : placeAt(slide, ids, area, index);
+      if (next !== slide) get().commit((d) => { d.slides[d.slides.findIndex((s) => s.id === currentSlideId)] = next as Draft<Slide>; });
+    },
+    setRatios: (name, shares, live = false) => {
+      const { currentSlideId } = get();
+      (live ? get().live : get().commit)((d) => {
+        const l = findSlide(d as Deck, currentSlideId)?.layout;
+        if (!l) return;
+        const { [name]: _old, ...rest } = l.ratios ?? {};
+        const ratios = shares ? { ...rest, [name]: shares } : rest;
+        if (Object.keys(ratios).length) l.ratios = ratios; else delete l.ratios;
       });
     },
     resetStyle: (ids) => get().updateElements(ids, (e) => { delete (e as { styleOverrides?: unknown }).styleOverrides; }),

@@ -90,7 +90,7 @@ const isBackground = (p) => p.every((v) => v > 235);
 try {
   await launch();
   // Slide 1 is a title slide: use a new empty slide.
-  await evaluate('store.getState().addSlide()'); await pause(300);
+  await evaluate("import('/src/model/defaults.ts').then((d) => store.getState().addSlide(undefined, d.newContentSlide()))"); await pause(300); // a slide without a layout: everything is placed freely
   for (const [color, name] of [['#2563eb', 'one'], ['#16a34a', 'two'], ['#dc2626', 'three']]) {
     await evaluate(`png(${JSON.stringify(color)}, ${JSON.stringify(name)}).then((f) => insert.insertImageFiles([f]))`);
     await pause(300);

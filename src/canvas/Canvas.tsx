@@ -16,8 +16,11 @@ import { findCitations } from '../citations/providers';
 import { TextEditor } from '../editor/TextEditor';
 import { armMathPick } from '../editor/mathNodes';
 import { insertImageFiles, insertTable, insertTextAt, pickImages } from './insert';
-import { movable } from './arrange';
 import { isSlotted } from '../model/layout/presets';
+import { freeElement } from '../model/layout/remap';
+import { accepts, dropTarget, moveBoundary, type AreaBox } from '../model/layout/drop';
+import type { SplitBox } from '../model/layout/engine';
+import { flash } from '../store/persistence';
 import { tokensOf } from '../model/design';
 import { layoutInfo } from '../store/layout';
 import { scaleParagraphSizes } from '../editor/extensions';
@@ -155,13 +158,12 @@ function startMove(e: React.PointerEvent, el: SlideElement) {
   const slide = currentSlide();
   const held = slide.elements.filter((x) => ids.includes(x.id) && isSlotted(slide, x));
   const idSet = new Set(ids.filter((i) => !held.some((x) => x.id === i))); // elements placed by the layout stay put
-  let told = false;
+  if (held.length && !idSet.size) return startHeldMove(e, el, held, wasSelected);
   const origs = new Map(currentSlide().elements.filter((x) => idSet.has(x.id)).map((x) => [x.id, x]));
   const startBox = unionBox([...origs.values()].map(boxOf)) ?? boxOf(el);
   const targets = snapTargets(otherBoxes(idSet));
 
   track(e, (ev, dx, dy) => {
-    if (!idSet.size) { if (!told) { told = true; movable(held); } return; }
     const s = useStore.getState();
     s.beginGesture();
     let guides: Guide[] = [];
@@ -175,17 +177,109 @@ function startMove(e: React.PointerEvent, el: SlideElement) {
   }, (ev, moved) => {
     const s = useStore.getState();
     useStore.setState({ guides: [] });
-    if (!moved && !e.shiftKey && followLinkLater(e.target as Element)) return;
-    if (moved) { if (idSet.size) s.endGesture(); }
-    else if (wasSelected && !e.shiftKey && el.type === 'text' && s.selection.length === 1) {
-      // Click on an already-selected text box: start typing where clicked.
-      s.startEditing(el.id, { x: ev.clientX, y: ev.clientY });
-    } else if (wasSelected && !e.shiftKey && el.type === 'table' && s.selection.length === 1) {
-      // Click on an already-selected table: edit the cell that was clicked.
-      const c = cellAt(ev.clientX, ev.clientY);
-      s.startCellEditing(el.id, c?.row ?? 0, c?.col ?? 0, { x: ev.clientX, y: ev.clientY });
-    } else if (wasSelected && !e.shiftKey && s.selection.length > 1) s.select([el.id]);
+    if (moved) s.endGesture(); else clickElement(e, ev, el, wasSelected);
   });
+}
+
+/** While content or a boundary is dragged, the pointer passes over other texts: they must not get selected. */
+function arranging(on: boolean) {
+  view.slideEl?.closest('.canvas-viewport')?.classList.toggle('arranging', on);
+  if (on) window.getSelection()?.removeAllRanges();
+}
+
+/** Press and release without a drag. */
+function clickElement(e: React.PointerEvent, ev: PointerEvent, el: SlideElement, wasSelected: boolean) {
+  const s = useStore.getState();
+  if (!e.shiftKey && followLinkLater(e.target as Element)) return;
+  if (wasSelected && !e.shiftKey && el.type === 'text' && s.selection.length === 1) {
+    // Click on an already-selected text box: start typing where clicked.
+    s.startEditing(el.id, { x: ev.clientX, y: ev.clientY });
+  } else if (wasSelected && !e.shiftKey && el.type === 'table' && s.selection.length === 1) {
+    // Click on an already-selected table: edit the cell that was clicked.
+    const c = cellAt(ev.clientX, ev.clientY);
+    s.startCellEditing(el.id, c?.row ?? 0, c?.col ?? 0, { x: ev.clientX, y: ev.clientY });
+  } else if (wasSelected && !e.shiftKey && s.selection.length > 1) s.select([el.id]);
+}
+
+let toldFree = false;
+
+/**
+ * Drag of content placed by the slide's layout: it goes to another area, another place in its area, or changes places with what is
+ * there; a mark shows where. Nothing is stored before the drop. With ⌘ (also pressed or released during the drag) it leaves the
+ * layout and moves freely. Esc cancels. One undo step.
+ */
+function startHeldMove(e: React.PointerEvent, el: SlideElement, held: SlideElement[], wasSelected: boolean) {
+  const { deck, assets } = useStore.getState();
+  const { areas } = layoutInfo(deck, currentSlide(), assets);
+  const ids = held.map((x) => x.id), idSet = new Set(ids);
+  const origs = new Map(held.map((x) => [x.id, x]));
+  const startBox = unionBox(held.map(boxOf))!, targets = snapTargets(otherBoxes(idSet));
+  let last: { ev: PointerEvent; dx: number; dy: number } | null = null, free = false, off = false;
+
+  /** Back to the state before the drag. */
+  const restore = () => {
+    const base = useStore.getState().gestureBase;
+    useStore.setState({ ...(free && base ? { deck: base, gestureBase: null } : {}), slotDrag: null, guides: [] });
+    free = false;
+  };
+  const apply = (mods: { metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }) => {
+    if (!last || off) return;
+    let { dx, dy } = last;
+    if (mods.metaKey || mods.ctrlKey) {
+      const s = useStore.getState();
+      if (!free) { useStore.setState({ slotDrag: null }); s.beginGesture(); free = true; }
+      let guides: Guide[] = [];
+      if (mods.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+      if (!mods.altKey) {
+        const sn = snapMove({ ...startBox, x: startBox.x + dx, y: startBox.y + dy }, targets, SNAP_PX / view.scale);
+        dx += sn.dx; dy += sn.dy; guides = sn.guides;
+      }
+      s.updateElements(ids, (d) => { delete d.slot; delete d.captionFrame; translate(d as SlideElement, freeElement(origs.get(d.id)!), Math.round(dx), Math.round(dy)); }, true);
+      useStore.setState({ guides });
+      return;
+    }
+    if (free) restore();
+    const p = toSlide(last.ev.clientX, last.ev.clientY);
+    useStore.setState({ slotDrag: { ids, dx, dy, target: dropTarget(currentSlide(), areas, held, p.x, p.y) } });
+  };
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key === 'Escape' && last && !off) { ev.preventDefault(); ev.stopPropagation(); restore(); off = true; }
+    else if (ev.key === 'Meta' || ev.key === 'Control') apply(ev);
+  };
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKey, true);
+  track(e, (ev, dx, dy) => { if (!last) arranging(true); last = { ev, dx, dy }; apply(ev); }, (ev, moved) => {
+    arranging(false);
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keyup', onKey, true);
+    if (!moved) { clickElement(e, ev, el, wasSelected); return; }
+    if (off) return;
+    if (ev.type === 'pointercancel') { restore(); return; }
+    const s = useStore.getState(), target = s.slotDrag?.target;
+    useStore.setState({ slotDrag: null, guides: [] });
+    if (free) { s.endGesture(); return; }
+    if (target) s.dropInto(ids, target);
+    if (!toldFree) { toldFree = true; flash('⌘를 누르고 끌면 자유 배치로 옮길 수 있습니다'); }
+  });
+}
+
+/** Drag the boundary between two parts of a layout: only these two change. One undo step per drag. */
+function startRatioDrag(e: React.PointerEvent, split: SplitBox, i: number, setActive: (on: boolean) => void) {
+  if (e.button !== 0) return;
+  e.stopPropagation();
+  e.preventDefault();
+  const st = useStore.getState();
+  if (st.editingId) st.stopEditing();
+  if (st.cropEditId) st.exitCrop();
+  const sum = split.shares.reduce((a, b) => a + b, 0), upTo = (split.shares.slice(0, i + 1).reduce((a, b) => a + b, 0) / sum) * 100;
+  setActive(true);
+  arranging(true);
+  track(e, (ev, dx, dy) => {
+    const s = useStore.getState();
+    s.beginGesture();
+    const d = split.kind === 'columns' ? dx : dy;
+    s.setRatios(split.name, moveBoundary(split.shares, i, upTo + (d / split.free) * 100, ev.altKey ? 0 : (SNAP_PX / view.scale / split.free) * 100), true);
+  }, (_ev, moved) => { setActive(false); arranging(false); if (moved) useStore.getState().endGesture(); });
 }
 
 // ---------- Block Arrow geometry adjustment ----------
@@ -585,6 +679,7 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
 
   // Placed by the slide's layout: the engine measures and sizes it.
   const held = useStore((s) => { const sl = s.deck.slides.find((x) => x.id === s.currentSlideId); return !!sl && isSlotted(sl, el); });
+  const shift = useStore((s) => (s.slotDrag?.ids.includes(el.id) ? `translate(${s.slotDrag.dx}px, ${s.slotDrag.dy}px)` : null));
   const editCell = useStore((s) => (s.editingId === el.id ? s.editCell : null));
   const activeCell = useStore((s) => (s.activeCell?.id === el.id && s.selection.length === 1 && s.selection[0] === el.id ? s.activeCell : null));
 
@@ -650,7 +745,7 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
   };
 
   return (
-    <div ref={ref} className={`${elementClass(el)}${editing ? ' editing' : ''}`} style={elementBoxStyle(el, fg)} data-el-id={el.id}
+    <div ref={ref} className={`${elementClass(el)}${editing ? ' editing' : ''}${shift ? ' slot-dragging' : ''}`} style={shift ? { ...elementBoxStyle(el, fg), transform: shift } : elementBoxStyle(el, fg)} data-el-id={el.id}
       onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
       {editing && el.type === 'text' ? <TextEditor el={el} />
         : el.type === 'table' ? <TableView el={el} edit={editing ? editCell : null} active={activeCell} />
@@ -694,6 +789,45 @@ function fillHint(target: Element, hint: HTMLElement) {
   if (hint.dataset.kind !== 'media') return st.fillArea(area, hint.dataset.kind === 'equation');
   if (target.closest('[data-add="table"]')) insertTable(area);
   else pickImages(area);
+}
+
+const pct = (shares: number[]) => { const sum = shares.reduce((a, b) => a + b, 0); return shares.map((s) => Math.round((s / sum) * 100)).join(' : '); };
+
+/** Boundaries of columns / rows: drag to change the proportions, double-click for equal parts. Drawn below the elements, so an arrow across the gap stays clickable. */
+function RatioHandles({ slide, scale }: { slide: Slide; scale: number }) {
+  const deck = useStore((s) => s.deck);
+  const assets = useStore((s) => s.assets);
+  const [active, setActive] = useState<string | null>(null);
+  const { splits } = layoutInfo(deck, slide, assets);
+  const hit = 18 / scale;
+  return (
+    <>
+      {splits.flatMap((s) => s.edges.map((at, i) => {
+        const key = s.name + i, cols = s.kind === 'columns';
+        const box = cols ? { left: at - hit / 2, top: s.box.y, width: hit, height: s.box.h } : { left: s.box.x, top: at - hit / 2, width: s.box.w, height: hit };
+        return (
+          <div key={key} className={`ratio-handle ${s.kind}${active === key ? ' active' : ''}`} data-split={s.name} data-edge={i} style={{ ...box, ['--px' as string]: `${1 / scale}px` }}
+            title="끌어서 비율 조절 · 두 번 클릭하면 같은 크기"
+            onPointerDown={(e) => startRatioDrag(e, s, i, (on) => setActive(on ? key : null))}
+            onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().setRatios(s.name, s.shares.map(() => 1)); }}>
+            {active === key && <span className="ratio-label">{pct(s.shares)}</span>}
+          </div>
+        );
+      }))}
+    </>
+  );
+}
+
+/** Where dragged content will land. */
+function DropMark({ scale, fileArea }: { scale: number; fileArea: AreaBox | null }) {
+  const mark = useStore((s) => s.slotDrag?.target?.mark) ?? (fileArea && { kind: 'area' as const, box: fileArea.box });
+  if (!mark) return null;
+  const { box: b, kind } = mark, t = 3 / scale;
+  return kind === 'line'
+    ? <div className="drop-mark line" data-drop="line" style={{ left: b.x, top: b.y - t / 2, width: b.w, height: t }} />
+    : <div className={`drop-mark ${kind}`} data-drop={kind} style={{ left: b.x, top: b.y, width: b.w, height: b.h, borderWidth: 2 / scale }}>
+        {kind === 'swap' && <span style={{ fontSize: 12 / scale, padding: `${3 / scale}px ${8 / scale}px`, borderRadius: 4 / scale }}>자리 바꾸기</span>}
+      </div>;
 }
 
 function OverflowMarks({ slide, scale }: { slide: Slide; scale: number }) {
@@ -748,7 +882,8 @@ function SelectionOverlay({ scale }: { scale: number }) {
   const editingId = useStore((s) => s.editingId);
   const cropEditId = useStore((s) => s.cropEditId);
   const slide = useStore((s) => s.deck.slides.find((x) => x.id === s.currentSlideId));
-  if (!slide) return null;
+  const dragging = useStore((s) => !!s.slotDrag);
+  if (!slide || dragging) return null;
   const els = slide.elements.filter((e) => selection.includes(e.id));
   if (!els.length) return null;
   const hs = 10 / scale;
@@ -952,6 +1087,7 @@ export function Canvas() {
   const [marquee, setMarquee] = useState<Box | null>(null);
   const [quickBox, setQuickBox] = useState<Box | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [fileArea, setFileArea] = useState<AreaBox | null>(null);
   const slide = useStore((s) => s.deck.slides.find((x) => x.id === s.currentSlideId)!);
   const editingId = useStore((s) => s.editingId);
   const shiftPreview = useShiftPreview();
@@ -1002,25 +1138,35 @@ export function Canvas() {
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDropping(false);
+    setFileArea(null);
     const files = Array.from(e.dataTransfer.files);
-    if (files.length) insertImageFiles(files, toSlide(e.clientX, e.clientY));
+    if (files.length) insertImageFiles(files, toSlide(e.clientX, e.clientY), areaUnder(e)?.area);
+  };
+  /** Pictures dropped on an empty area fill it; anywhere else (or with ⌘) they stay where they are dropped. */
+  const areaUnder = (e: React.DragEvent): AreaBox | null => {
+    const st = useStore.getState(), p = toSlide(e.clientX, e.clientY);
+    if (e.metaKey) return null;
+    return layoutInfo(st.deck, currentSlide(), st.assets).areas.find(({ area, box: b, empty }) => empty && accepts(area, { type: 'image' })
+      && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) ?? null;
   };
 
   return (
-    <div ref={vpRef} className={`canvas-viewport${dropping ? ' dropping' : ''}`} onPointerDown={onBgPointerDown}
+    <div ref={vpRef} className={`canvas-viewport${dropping && !fileArea ? ' dropping' : ''}`} onPointerDown={onBgPointerDown}
       onPointerDownCapture={(e) => { if (quickDrawStarts(e)) startQuickDraw(e, setQuickBox); }}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
-      onDragLeave={() => setDropping(false)} onDrop={onDrop}>
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); setFileArea(areaUnder(e)); } }}
+      onDragLeave={() => { setDropping(false); setFileArea(null); }} onDrop={onDrop}>
       <div className="slide-frame" style={{ width: SLIDE_W * scale, height: SLIDE_H * scale }}>
         <div ref={slideRef} className="slide editable" style={{ width: SLIDE_W, height: SLIDE_H, transform: `scale(${scale})`, background: slide.background, ['--todo-accent' as string]: todoAccent({ themeColor }), ...slideFontVars(fontFamily) }}>
           <div className="slide-content" onClickCapture={(e) => { if ((e.target as Element).closest('.el a[href]')) e.preventDefault(); }}>
             <ThemeDecor slide={slide} />
             <LayoutMarks slide={slide} />
+            <RatioHandles slide={slide} scale={scale} />
             {slide.elements.map((el) => <CanvasElement key={el.id} el={el} editing={editingId === el.id} />)}
             <CanvasFooter slideId={slide.id} />
           </div>
           <div className="overlay">
             <OverflowMarks slide={slide} scale={scale} />
+            <DropMark scale={scale} fileArea={fileArea} />
             <SelectionOverlay scale={scale} />
             <Guides scale={scale} preview={shiftPreview} />
             {quickBox && <div className="quick-draw-preview" style={{ left: quickBox.x, top: quickBox.y, width: quickBox.w, height: quickBox.h, boxShadow: `inset 0 0 0 ${QUICK_DRAW_WIDTH}px ${QUICK_DRAW_COLOR}` }} />}

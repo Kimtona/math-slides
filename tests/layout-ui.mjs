@@ -124,8 +124,8 @@ try {
   const before = await inArea('body');
   await run(`store.getState().select(['${bodyId}'])`);
   assert.equal(await evaluate(`document.querySelectorAll('.overlay .handle').length`), 0, 'no resize handles');
-  await drag(elSel(bodyId), 120, 60);
-  const after = await inArea('body'); assert.deepEqual([after.x, after.y], [before.x, before.y]);
+  await drag(elSel(bodyId), 20, 30);
+  const after = await inArea('body'); assert.deepEqual([after.x, after.y], [before.x, before.y], 'dropped in its own area: nothing changes (layout-drag.mjs covers moving)');
   assert.match(await evaluate(`document.querySelector('.toast')?.textContent ?? ''`), /자유 배치/);
   await run(`store.getState().select(['${bodyId}'])`); await key('ArrowRight'); assert.equal((await inArea('body')).x, before.x);
   await evaluate(`import('/src/ui/textFormat.ts').then((m) => m.setTextStyle({ fontSize: 30 }))`); await pause(200);

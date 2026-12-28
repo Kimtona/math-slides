@@ -309,6 +309,25 @@ kbd { font-family: var(--ui-font); font-size: 11px; background: #f1f3f5; border:
 .area-add:hover { border-color: var(--accent); color: var(--accent); }
 .area-hint.pill { font-size: 14px; line-height: 20px; cursor: pointer; opacity: .75; }
 .area-hint.pill:hover { opacity: 1; color: var(--accent); }
+/* Moving content between the areas of a layout, and the boundaries between them (editor only). */
+.canvas-viewport.arranging { user-select: none; }
+.slot-dragging { opacity: .5; z-index: 5; pointer-events: none; cursor: grabbing; }
+.drop-mark { position: absolute; z-index: 6; box-sizing: border-box; pointer-events: none; border-radius: 6px; border: 0 solid var(--accent); }
+.drop-mark.line { background: var(--accent); }
+.drop-mark.area { background: rgba(47,111,235,.08); border-style: dashed; }
+.drop-mark.swap { background: rgba(47,111,235,.08); display: flex; align-items: center; justify-content: center; }
+.drop-mark.swap > span { background: var(--accent); color: #fff; font-family: var(--ui-font); white-space: nowrap; }
+.ratio-handle { position: absolute; }
+.ratio-handle.columns { cursor: col-resize; }
+.ratio-handle.rows { cursor: row-resize; }
+.ratio-handle::before { content: ''; position: absolute; background: #c3cad3; border-radius: 99px; opacity: 0; transition: opacity .12s; }
+.ratio-handle.columns::before { left: 50%; top: 50%; width: calc(4 * var(--px)); height: calc(36 * var(--px)); transform: translate(-50%, -50%); }
+.ratio-handle.rows::before { left: 50%; top: 50%; width: calc(36 * var(--px)); height: calc(4 * var(--px)); transform: translate(-50%, -50%); }
+.slide.editable:hover .ratio-handle::before { opacity: 1; }
+.ratio-handle:hover::before, .ratio-handle.active::before { background: var(--accent); opacity: 1; }
+.ratio-handle.columns.active::before { height: 100%; width: calc(2 * var(--px)); }
+.ratio-handle.rows.active::before { width: 100%; height: calc(2 * var(--px)); }
+.ratio-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--accent); color: #fff; font: 600 calc(12 * var(--px)) var(--ui-font); padding: calc(3 * var(--px)) calc(8 * var(--px)); border-radius: calc(4 * var(--px)); white-space: nowrap; z-index: 6; user-select: none; }
 .overflow-mark { position: absolute; border-style: dashed; border-color: #d97706; pointer-events: none; }
 .overflow-mark > span { position: absolute; right: 0; top: 0; background: #d97706; color: #fff; font-family: var(--ui-font); white-space: nowrap; }
 .thumb-over { position: absolute; right: 4px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #d97706; color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }

@@ -110,7 +110,7 @@ const domMatches = async (t) => {
 
 try {
   await launch();
-  await evaluate('store.getState().addSlide()'); await pause(300);
+  await evaluate("import('/src/model/defaults.ts').then((d) => store.getState().addSlide(undefined, d.newContentSlide()))"); await pause(300); // a slide without a layout: everything is placed freely
   // A plain text box and a shape that must stay untouched by everything below.
   await evaluate('insert.insertShape("rect")'); await pause(200);
   const baseline = await others();

@@ -34,8 +34,7 @@ export function TextEditor({ el }: { el: TextElement | ShapeElement }) {
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
         if (files.length) {
-          useStore.getState().stopEditing();
-          insertImageFiles(files);
+          insertImageFiles(files); // ends the editing; an empty box makes room for the picture
           return true;
         }
         return false;
