@@ -43,7 +43,14 @@ interface ElementBase {
   slot?: LayoutSlot;
   /** Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element. */
   captionFrame?: { dx: number; w: number };
+  /** Link to another element of the slide that this one follows (see model/anchor). Absent = independent. */
+  anchor?: Anchor;
+  /** The user removed a link by hand: never link this element automatically again. */
+  noAutoLink?: true;
 }
+
+/** Place of a linked element in the coordinates of its target: two opposite corners, or the ends of a line. */
+export interface Anchor { to: ID; u1: number; v1: number; u2: number; v2: number; /** Made by dropping it there (dragging it off again removes the link). */ auto?: true }
 
 /** An area of the slide's layout preset; elements sharing an area are stacked by `order`. */
 export interface LayoutSlot { area: string; order: number }

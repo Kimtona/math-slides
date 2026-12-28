@@ -6,6 +6,7 @@ import { saveAsset } from '../store/persistence';
 import { newTable } from '../model/table';
 import { isDocEmpty, textToDoc } from '../editor/docUtils';
 import { areaNames, layoutRoot } from '../model/layout/presets';
+import { withNewIds } from '../model/anchor';
 import { emptyMediaAreas } from '../model/layout/drop';
 
 const IMAGE_TYPES = /^image\/(png|jpe?g|webp|gif|svg\+xml|bmp|avif)$/;
@@ -175,9 +176,7 @@ function pasteClip(clip: Clip) {
   const existing = currentSlide().elements;
   let off = 0;
   while (clip.elements.some((c) => existing.some((e) => e.type === c.type && e.x === c.x + off && e.y === c.y + off))) off += 20;
-  const els = clip.elements.map((e) => {
-    const c = structuredClone(e) as SlideElement;
-    c.id = uid();
+  const els = withNewIds(structuredClone(clip.elements)).map((c) => { // copies of linked marks stay linked: to the copied target, or to the same one
     if (c.type === 'text') delete c.role; // a pasted TOC / Sub-title box is an ordinary text box
     delete c.slot; delete c.captionFrame; // copies are placed freely, the layout keeps the original
     c.x += off; c.y += off;

@@ -3,6 +3,7 @@ import { layoutSlide, type LayoutContext, type LayoutIssue, type Measurer, type 
 import { areaHints, type AreaHint } from '../model/layout/hints';
 import type { AreaBox } from '../model/layout/drop';
 import { isSlotted, layoutRoot } from '../model/layout/presets';
+import { anchorAt, followTargets, frameOf, type RowEdges } from '../model/anchor';
 import { classicDeckDesign, tokensOf } from '../model/design';
 
 /** Runs the layout engine for the store. Without a measurer (headless tests, before startup) geometry stays as it is. */
@@ -43,8 +44,31 @@ function markOverrides(before: Slide | undefined, slide: Slide): Slide {
   return changed ? { ...slide, elements } : slide;
 }
 
-/** Lays out the slides an edit touched (all of them when the design or font changed, or with `all`). Same object when nothing changed. */
+/**
+ * What follows from an edit: content goes to its place in the layout, then linked marks go where their targets went.
+ * Same object when nothing changed.
+ */
 export function layoutDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; all?: boolean } = {}): Deck {
+  const deck = placeDeck(prev, next, assets, opts);
+  if (!deck.slides.some((s) => s.elements.some((e) => e.anchor))) return deck;
+  const before = new Map((prev?.slides ?? []).map((s) => [s.id, s])), rows = rowEdgesFor(deck);
+  let changed = false;
+  const slides = deck.slides.map((s) => {
+    const old = before.get(s.id);
+    if (old === s && !opts.all) return s;
+    const r = followTargets(s, old, !prev, rows);
+    if (r !== s) changed = true;
+    return r;
+  });
+  return changed ? { ...deck, slides } : deck;
+}
+
+const rowEdgesFor = (deck: Deck): RowEdges => (t) => measurerFor?.(deck.fontFamily).table(t, t.w).rows ?? null;
+/** The link that ties a mark to a target where both are now. */
+export const anchorTo = (deck: Deck, mark: SlideElement, target: SlideElement, auto?: boolean) => anchorAt(mark, target.id, frameOf(target, rowEdgesFor(deck)), auto);
+
+/** Lays out the slides an edit touched (all of them when the design or font changed, or with `all`). */
+function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; all?: boolean } = {}): Deck {
   if (prev === next && !opts.all) return next;
   if (!next.slides.some((s) => s.layout)) return next;
   let deck = next.design ? next : { ...next, design: classicDeckDesign() };

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Slide, TextElement } from '../model/types';
 import { uid } from '../model/defaults';
+import { withNewIds } from '../model/anchor';
 import { currentSlide, useStore } from '../store/store';
 import {
   CLIP_MIME, copySelection, duplicateSelection, insertImageFiles, insertLine, insertMathBox, insertPlainText,
@@ -66,6 +67,7 @@ export function useShortcuts() {
       if (mod && k === 'd') return go(duplicateSelection);
       if (mod && k === 'a') return go(() => st.select(currentSlide().elements.map((x) => x.id)));
       if (mod && (k === 'b' || k === 'i' || k === 'u') && sel.length) return go(() => toggleMark(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline'));
+      if (st.linkPick && e.key === 'Escape') return go(() => useStore.setState({ linkPick: null }));
       if (st.cropEditId && (e.key === 'Escape' || e.key === 'Enter')) return go(st.exitCrop);
       if (e.key === 'Escape' && st.activeCell && sel.length === 1 && sel[0] === st.activeCell.id) return go(() => useStore.setState({ activeCell: null })); // table: back to "whole table" before deselecting
       if (e.key === 'Escape') return go(() => st.select([]));
@@ -126,7 +128,7 @@ export function useShortcuts() {
         e.preventDefault();
         const s = structuredClone(plainSlideCopy(slideClip));
         s.id = uid();
-        s.elements = s.elements.map((x) => ({ ...x, id: uid() }));
+        s.elements = withNewIds(s.elements);
         st.addSlide(st.currentSlideId, s);
         return;
       }

@@ -12,7 +12,8 @@ import { areaNames, isSlotted, LAYOUT_PRESETS, layoutRoot } from './presets';
 const HINT_TEXTS = new Set([TEMPLATE_TEXT.subtitle, TEMPLATE_TEXT.contentTitle, TEMPLATE_TEXT.contentBody]);
 const DEFAULT_COLORS = new Set([DEFAULT_TEXT_COLOR, presetHex('Dark Gray')].map((c) => c.toLowerCase()));
 
-const slottable = (e: SlideElement) => e.type === 'text' || e.type === 'image' || e.type === 'table';
+/** Marks linked to something stay with it instead of becoming content of their own. */
+const slottable = (e: SlideElement) => !e.anchor && (e.type === 'text' || e.type === 'image' || e.type === 'table');
 const isBlankText = (e: SlideElement) => e.type === 'text' && e.role !== 'toc' && (isDocEmpty(e.doc) || HINT_TEXTS.has(plainText(e.doc).trim()));
 const isMath = (e: SlideElement) => e.type === 'text' && !!e.doc.content?.length && e.doc.content.every((n) => n.type === 'mathBlock');
 const isMedia = (e: SlideElement) => e.type === 'image' || e.type === 'table';
@@ -41,7 +42,7 @@ const nextOrder = (els: SlideElement[], area: string) => els.reduce((m, e) => (e
 /** Slot for one element that joins the slide's layout. */
 export function slotFor(slide: Slide, el: SlideElement): LayoutSlot | null {
   const names = readingOrder(areaNames(layoutRoot(slide)));
-  if (!names.length || !slottable(el)) return null;
+  if (!names.length || !(slottable(el) || el.anchor && el.type !== 'shape' && el.type !== 'line' && el.type !== 'emoji')) return null;
   const placed = slide.elements.filter((e) => e.id !== el.id && isSlotted(slide, e));
   const area = chooseArea(names, new Set(placed.map((e) => e.slot!.area)), el);
   return { area, order: nextOrder(placed, area) };

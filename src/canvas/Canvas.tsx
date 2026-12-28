@@ -17,6 +17,7 @@ import { TextEditor } from '../editor/TextEditor';
 import { armMathPick } from '../editor/mathNodes';
 import { insertImageFiles, insertTable, insertTextAt, pickImages } from './insert';
 import { isSlotted } from '../model/layout/presets';
+import { autoTarget, marksOf, targetsFor } from '../model/anchor';
 import { freeElement } from '../model/layout/remap';
 import { accepts, dropTarget, moveBoundary, type AreaBox } from '../model/layout/drop';
 import type { SplitBox } from '../model/layout/engine';
@@ -62,7 +63,8 @@ function track(e: React.PointerEvent | PointerEvent, onMove: (ev: PointerEvent, 
 }
 
 function otherBoxes(exclude: Set<string>): Box[] {
-  return currentSlide().elements.filter((e) => !exclude.has(e.id)).map(boxOf);
+  // Marks linked to a moving element move along: they are no reference to snap to.
+  return currentSlide().elements.filter((e) => !exclude.has(e.id) && !(e.anchor && exclude.has(e.anchor.to))).map(boxOf);
 }
 
 // ---------- Quick Draw (⌥⇧ + drag) ----------
@@ -95,7 +97,12 @@ function startQuickDraw(e: React.PointerEvent, setPreview: (b: Box | null) => vo
     setPreview(null);
     if (!create) return;
     const box = quickDrawBox(start, cur);
-    if (isQuickDrawBigEnough(box)) useStore.getState().addElements([newQuickDrawRect(box)]);
+    if (!isQuickDrawBigEnough(box)) return;
+    const el = newQuickDrawRect(box), s = useStore.getState();
+    s.beginGesture();
+    s.addElements([el]);
+    s.autoLink([el.id]); // drawn right on a picture: it belongs to it
+    s.endGesture();
   };
   const move = (ev: PointerEvent) => { cur = toSlide(ev.clientX, ev.clientY); setPreview(quickDrawBox(start, cur)); };
   const up = (ev: PointerEvent) => { cur = toSlide(ev.clientX, ev.clientY); finish(true); };
@@ -141,6 +148,21 @@ function cellAt(x: number, y: number): { row: number; col: number } | null {
   return td ? { row: Number(td.dataset.r), col: Number(td.dataset.c) } : null;
 }
 
+/** During a free drag: shows what the elements would be linked to if they were dropped now (⌘ = nothing). */
+function previewLink(ids: string[], ev: { metaKey: boolean; ctrlKey: boolean }) {
+  const slide = currentSlide();
+  const hit = ev.metaKey || ev.ctrlKey ? null : slide.elements.filter((x) => ids.includes(x.id)).map((x) => ({ x, t: autoTarget(slide, x) })).find(({ x, t }) => t && x.anchor?.to !== t.id);
+  const next = hit?.t?.id ?? null;
+  if (useStore.getState().linkPreview !== next) useStore.setState({ linkPreview: next });
+}
+/** End of a drag: the link belongs to the same undo step. */
+function finishDrag(ids: string[], ev: { metaKey: boolean; ctrlKey: boolean }) {
+  const s = useStore.getState();
+  useStore.setState({ linkPreview: null });
+  if (!ev.metaKey && !ev.ctrlKey) s.autoLink(ids);
+  s.endGesture();
+}
+
 function startMove(e: React.PointerEvent, el: SlideElement) {
   const st = useStore.getState();
   let ids = st.selection;
@@ -157,7 +179,8 @@ function startMove(e: React.PointerEvent, el: SlideElement) {
   if (wasSelected && !e.shiftKey && el.type === 'text' && ids.length === 1 && armMathPick(e, el.id)) { st.startEditing(el.id, { x: e.clientX, y: e.clientY }); return; }
   const slide = currentSlide();
   const held = slide.elements.filter((x) => ids.includes(x.id) && isSlotted(slide, x));
-  const idSet = new Set(ids.filter((i) => !held.some((x) => x.id === i))); // elements placed by the layout stay put
+  const along = marksOf(slide, held.map((x) => x.id)); // selected together with the picture they are linked to: they follow it anyway
+  const idSet = new Set(ids.filter((i) => !held.some((x) => x.id === i) && !along.some((x) => x.id === i))); // elements placed by the layout stay put
   if (held.length && !idSet.size) return startHeldMove(e, el, held, wasSelected);
   const origs = new Map(currentSlide().elements.filter((x) => idSet.has(x.id)).map((x) => [x.id, x]));
   const startBox = unionBox([...origs.values()].map(boxOf)) ?? boxOf(el);
@@ -174,10 +197,10 @@ function startMove(e: React.PointerEvent, el: SlideElement) {
     }
     s.updateElements([...idSet], (d) => translate(d as SlideElement, origs.get(d.id)!, Math.round(dx), Math.round(dy)), true);
     useStore.setState({ guides });
+    previewLink([...idSet], ev);
   }, (ev, moved) => {
-    const s = useStore.getState();
     useStore.setState({ guides: [] });
-    if (moved) s.endGesture(); else clickElement(e, ev, el, wasSelected);
+    if (moved) finishDrag([...idSet], ev); else clickElement(e, ev, el, wasSelected);
   });
 }
 
@@ -211,7 +234,7 @@ let toldFree = false;
 function startHeldMove(e: React.PointerEvent, el: SlideElement, held: SlideElement[], wasSelected: boolean) {
   const { deck, assets } = useStore.getState();
   const { areas } = layoutInfo(deck, currentSlide(), assets);
-  const ids = held.map((x) => x.id), idSet = new Set(ids);
+  const ids = held.map((x) => x.id), shown = [...ids, ...marksOf(currentSlide(), ids).map((x) => x.id)], idSet = new Set(ids);
   const origs = new Map(held.map((x) => [x.id, x]));
   const startBox = unionBox(held.map(boxOf))!, targets = snapTargets(otherBoxes(idSet));
   let last: { ev: PointerEvent; dx: number; dy: number } | null = null, free = false, off = false;
@@ -240,7 +263,7 @@ function startHeldMove(e: React.PointerEvent, el: SlideElement, held: SlideEleme
     }
     if (free) restore();
     const p = toSlide(last.ev.clientX, last.ev.clientY);
-    useStore.setState({ slotDrag: { ids, dx, dy, target: dropTarget(currentSlide(), areas, held, p.x, p.y) } });
+    useStore.setState({ slotDrag: { ids: shown, dx, dy, target: dropTarget(currentSlide(), areas, held, p.x, p.y) } });
   };
   const onKey = (ev: KeyboardEvent) => {
     if (ev.key === 'Escape' && last && !off) { ev.preventDefault(); ev.stopPropagation(); restore(); off = true; }
@@ -371,10 +394,11 @@ function startResize(e: React.PointerEvent, el: SlideElement, handle: Handle, op
       }
     }, true);
     useStore.setState({ guides });
-  }, (_ev, moved) => {
-    useStore.setState({ guides: [] });
+    previewLink([o.id], ev);
+  }, (ev, moved) => {
+    useStore.setState({ guides: [], linkPreview: null });
     // In crop edit mode the whole session is one undo step (closed by exitCrop).
-    if (moved && !useStore.getState().cropEditId) useStore.getState().endGesture();
+    if (moved && !useStore.getState().cropEditId) finishDrag([o.id], ev);
   });
 }
 
@@ -427,11 +451,12 @@ function startLineEndpointDrag(e: React.PointerEvent, o: LineElement, handle: 'p
   track(e, (ev) => {
     last = toSlide(ev.clientX, ev.clientY);
     apply(ev);
-  }, (_ev, moved) => {
+    previewLink([o.id], ev);
+  }, (ev, moved) => {
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('keyup', onKey);
     useStore.setState({ guides: [] });
-    if (moved) useStore.getState().endGesture();
+    if (moved) finishDrag([o.id], ev);
   });
 }
 
@@ -818,6 +843,53 @@ function RatioHandles({ slide, scale }: { slide: Slide; scale: number }) {
   );
 }
 
+const ChainIcon = () => (
+  <svg viewBox="0 0 16 16" width="70%" height="70%" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.3-2.3a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.4 8.9a2.6 2.6 0 0 0 3.7 3.7l.9-.9" />
+  </svg>
+);
+
+/**
+ * Links between marks and what they follow (editor only): a chain on every linked mark, stronger with an outline around the partner when
+ * one of the two is selected. The chain of a selected mark removes the link. Also the preview while dragging and the choice of a target.
+ */
+function LinkMarks({ slide, scale }: { slide: Slide; scale: number }) {
+  const selection = useStore((s) => s.selection);
+  const preview = useStore((s) => s.linkPreview);
+  const pick = useStore((s) => s.linkPick);
+  const busy = useStore((s) => !!s.slotDrag || !!s.cropEditId);
+  if (busy) return null;
+  const size = 18 / scale, bw = 1.5 / scale;
+  const outline = (id: string, cls: string, label?: string) => {
+    const e = slide.elements.find((x) => x.id === id);
+    return e && <div key={cls + id} className={`link-outline ${cls}`} data-link-target={id} style={{ left: e.x - 3 / scale, top: e.y - 3 / scale, width: e.w + 6 / scale, height: e.h + 6 / scale, borderWidth: bw, fontSize: 12 / scale }}>{label && <span>{label}</span>}</div>;
+  };
+  const linked = slide.elements.filter((e) => e.anchor);
+  const partners = new Set(linked.flatMap((e) => (selection.includes(e.id) ? [e.anchor!.to] : selection.includes(e.anchor!.to) ? [e.id] : [])).filter((id) => !selection.includes(id)));
+  return (
+    <>
+      {[...partners].map((id) => outline(id, 'partner'))}
+      {preview && outline(preview, 'preview', '놓으면 연결 · ⌘ 연결 안 함')}
+      {linked.map((e) => {
+        const own = selection.includes(e.id), on = own || selection.includes(e.anchor!.to);
+        return (
+          <button key={e.id} type="button" tabIndex={-1} className={`link-badge${on ? ' on' : ''}${own ? ' own' : ''}`} data-link={e.id} title="연결됨 · 클릭하면 연결 해제" aria-label="연결 해제"
+            style={{ left: Math.min(e.x + e.w + 6 / scale, SLIDE_W - size), top: Math.max(0, e.y - size - 6 / scale), width: size, height: size }}
+            onPointerDown={(ev) => ev.stopPropagation()} onClick={() => useStore.getState().unlink([e.id])}><ChainIcon /></button>
+        );
+      })}
+      {pick && (
+        <div className="link-pick" onPointerDown={(ev) => { ev.stopPropagation(); useStore.setState({ linkPick: null }); }}>
+          {targetsFor(slide, pick).map((t) => (
+            <div key={t.id} className="link-choice" data-link-choice={t.id} style={{ left: t.x, top: t.y, width: t.w, height: t.h, borderWidth: 2 / scale }}
+              onPointerDown={(ev) => { ev.stopPropagation(); useStore.getState().link(pick, t.id); }} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Where dragged content will land. */
 function DropMark({ scale, fileArea }: { scale: number; fileArea: AreaBox | null }) {
   const mark = useStore((s) => s.slotDrag?.target?.mark) ?? (fileArea && { kind: 'area' as const, box: fileArea.box });
@@ -1168,6 +1240,7 @@ export function Canvas() {
             <OverflowMarks slide={slide} scale={scale} />
             <DropMark scale={scale} fileArea={fileArea} />
             <SelectionOverlay scale={scale} />
+            <LinkMarks slide={slide} scale={scale} />
             <Guides scale={scale} preview={shiftPreview} />
             {quickBox && <div className="quick-draw-preview" style={{ left: quickBox.x, top: quickBox.y, width: quickBox.w, height: quickBox.h, boxShadow: `inset 0 0 0 ${QUICK_DRAW_WIDTH}px ${QUICK_DRAW_COLOR}` }} />}
             {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h, borderWidth: 1 / scale }} />}

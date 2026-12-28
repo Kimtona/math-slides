@@ -44,7 +44,10 @@ export function createDomMeasurer() {
         }),
       table: (el: TableElement, w: number) => run(['g', w, el.cols, el.textStyle, el.rows, el.padScale, el.style, el.headerRow],
         <div className={elementClass(el)} style={elementBoxStyle({ ...el, x: 0, y: 0, w })}><TableView el={{ ...el, w }} /></div>,
-        (d) => ({ h: d.offsetHeight, tooWide: [...d.querySelectorAll('td')].some((c) => c.scrollWidth > c.clientWidth + 1) })),
+        (d) => {
+          const top = d.getBoundingClientRect().top, trs = [...d.querySelectorAll('tr')].map((r) => r.getBoundingClientRect());
+          return { h: d.offsetHeight, tooWide: [...d.querySelectorAll('td')].some((c) => c.scrollWidth > c.clientWidth + 1), rows: [...trs.map((r) => r.top - top), trs[trs.length - 1].bottom - top] };
+        }),
       caption: (text, w, t) => run(['c', w, t.caption, text],
         <div style={{ position: 'absolute', width: w }}><div className="img-caption" style={{ position: 'static', fontSize: t.caption.size }}>{text}</div></div>,
         (d) => ({ h: d.offsetHeight, tooWide: false })).h,

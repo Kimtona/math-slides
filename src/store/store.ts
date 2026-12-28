@@ -5,8 +5,9 @@ import { emptyDoc, isTemplatePlaceholder, newText, uid } from '../model/defaults
 import { newLayoutSlide, newLayoutThanksSlide, newLayoutTitleSlide, newLayoutTocSlide, newPresentation } from '../model/layout/slides';
 import { applyPreset, freeElement, slotFor } from '../model/layout/remap';
 import { isSlotted } from '../model/layout/presets';
+import { autoTarget, touches, withNewIds } from '../model/anchor';
 import { placeAt, swapPlaces, type DropTarget } from '../model/layout/drop';
-import { forgetLayoutInfo, layoutDeck } from './layout';
+import { anchorTo, forgetLayoutInfo, layoutDeck } from './layout';
 import { plainText } from '../editor/docUtils';
 import type { Guide } from '../model/geometry';
 import { isDocEmpty, trimTrailingEmpty } from '../editor/docUtils';
@@ -52,6 +53,10 @@ export interface AppState {
   slotDrag: { ids: ID[]; dx: number; dy: number; target: DropTarget | null } | null;
   exportMode: null | 'print' | 'measure';
   presenting: boolean;
+  /** Target an element would be linked to if it were dropped now. */
+  linkPreview: ID | null;
+  /** Marks waiting for the user to click what they belong to. */
+  linkPick: ID[] | null;
   /** Layout chooser: for the current slide, or for a new one. */
   layoutPicker: null | 'change' | 'new';
   fileHandle: any | null;
@@ -100,6 +105,12 @@ export interface AppState {
   dropInto: (ids: ID[], target: Pick<DropTarget, 'area' | 'index' | 'swap'>) => void;
   /** Proportions of a split of the current slide's layout; null = those of the layout. */
   setRatios: (name: string, shares: number[] | null, live?: boolean) => void;
+  /** Links free elements to a picture, table or text: from now on they follow it. One undo step. */
+  link: (ids: ID[], target: ID) => void;
+  /** Removes links; the elements stay where they are and are not linked automatically again. */
+  unlink: (ids: ID[]) => void;
+  /** End of a drag that put elements somewhere: links those lying on a picture or table, drops automatic links left behind. Part of the drag's undo step. */
+  autoLink: (ids: ID[]) => void;
   /** Drops the style the user set by hand, so the design decides again. */
   resetStyle: (ids: ID[]) => void;
   /** After fonts finished loading: measure and place again, without an undo step. */
@@ -125,6 +136,7 @@ export interface AppState {
 }
 
 const HISTORY_LIMIT = 200;
+let toldLink = false;
 
 export function findSlide(deck: Deck, id: ID) {
   return deck.slides.find((s) => s.id === id);
@@ -200,6 +212,8 @@ export const useStore = create<AppState>()((set, get) => {
     focusArea: 'canvas',
     guides: [],
     slotDrag: null,
+    linkPreview: null,
+    linkPick: null,
     exportMode: null,
     presenting: false,
     layoutPicker: null,
@@ -246,7 +260,7 @@ export const useStore = create<AppState>()((set, get) => {
     loadDeck: (loaded, assets) => {
       const deck = layoutDeck(null, loaded, assets, { all: true }); // decks without layouts pass through as the same object
       set({
-        deck, assets, past: [], future: [], gestureBase: null, selection: [], editingId: null, editCell: null, activeCell: null, cellRange: null, mathEdit: null, mathLeafSel: null, cropEditId: null, layoutPicker: null,
+        deck, assets, past: [], future: [], gestureBase: null, selection: [], editingId: null, editCell: null, activeCell: null, cellRange: null, mathEdit: null, mathLeafSel: null, cropEditId: null, layoutPicker: null, linkPreview: null, linkPick: null,
         editingIsNew: false, editCaret: null, guides: [], focusArea: 'canvas', presenting: false,
         currentSlideId: deck.slides[0].id,
       });
@@ -346,7 +360,7 @@ export const useStore = create<AppState>()((set, get) => {
       // The picture kept its place while it was re-framed; now its layout fits it in again (same undo step).
       const { deck, currentSlideId, assets } = get();
       const slide = findSlide(deck, currentSlideId);
-      if (slide?.layout) { const next = layoutDeck(deck, deck, assets, { all: true }); if (next !== deck) set({ deck: next }); }
+      if (slide) { const next = layoutDeck(deck, deck, assets, { all: true }); if (next !== deck) set({ deck: next }); }
       get().endGesture();
     },
 
@@ -476,6 +490,32 @@ export const useStore = create<AppState>()((set, get) => {
         if (Object.keys(ratios).length) l.ratios = ratios; else delete l.ratios;
       });
     },
+    link: (ids, target) => {
+      const { deck, currentSlideId } = get();
+      const slide = findSlide(deck, currentSlideId), to = slide?.elements.find((e) => e.id === target);
+      if (!slide || !to) return;
+      get().updateElements(ids, (e) => { delete e.noAutoLink; e.anchor = anchorTo(deck, slide.elements.find((x) => x.id === e.id)!, to); });
+      set({ linkPick: null });
+    },
+    unlink: (ids) => get().updateElements(ids, (e) => { if (e.anchor) { delete e.anchor; e.noAutoLink = true; } }),
+    autoLink: (ids) => {
+      const { deck, currentSlideId } = get();
+      const slide = findSlide(deck, currentSlideId);
+      if (!slide) return;
+      const found = new Map<ID, SlideElement | null>();
+      for (const e of slide.elements) {
+        if (!ids.includes(e.id)) continue;
+        const target = autoTarget(slide, e), now = e.anchor && slide.elements.find((x) => x.id === e.anchor!.to);
+        if (target && target !== now) found.set(e.id, target);
+        else if (!target && e.anchor?.auto && !(now && touches(e, now))) found.set(e.id, null);
+      }
+      if (!found.size) return;
+      get().updateElements([...found.keys()], (e) => {
+        const target = found.get(e.id);
+        if (target) e.anchor = anchorTo(deck, slide.elements.find((x) => x.id === e.id)!, target, true); else delete e.anchor;
+      }, true);
+      if ([...found.values()].some(Boolean) && !toldLink) { toldLink = true; flash('그림이나 표에 연결했습니다. 이제 함께 움직입니다 (⌘를 누른 채 놓으면 연결하지 않음)'); }
+    },
     resetStyle: (ids) => get().updateElements(ids, (e) => { delete (e as { styleOverrides?: unknown }).styleOverrides; }),
     relayout: () => {
       forgetLayoutInfo();
@@ -487,7 +527,7 @@ export const useStore = create<AppState>()((set, get) => {
     goToSlide: (id) => {
       if (get().editingId) get().stopEditing();
       if (get().cropEditId) get().exitCrop();
-      set({ currentSlideId: id, selection: [] });
+      set({ currentSlideId: id, selection: [], linkPick: null });
     },
     addSlide: (afterId, slide) => {
       const s = slide ?? newLayoutSlide(); // every slide added after the first starts with the content layout
@@ -506,7 +546,7 @@ export const useStore = create<AppState>()((set, get) => {
       const src = findSlide(get().deck, id);
       if (!src) return;
       const copy: Slide = { ...structuredClone(plainSlideCopy(src)), id: uid() };
-      copy.elements = copy.elements.map((e) => ({ ...e, id: uid() }));
+      copy.elements = withNewIds(copy.elements);
       get().addSlide(id, copy);
     },
     deleteSlide: (id) => {

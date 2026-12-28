@@ -309,6 +309,19 @@ kbd { font-family: var(--ui-font); font-size: 11px; background: #f1f3f5; border:
 .area-add:hover { border-color: var(--accent); color: var(--accent); }
 .area-hint.pill { font-size: 14px; line-height: 20px; cursor: pointer; opacity: .75; }
 .area-hint.pill:hover { opacity: 1; color: var(--accent); }
+/* Marks linked to a picture, table or text (editor only). */
+.link-badge { position: absolute; padding: 0; border: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #fff; color: #7b8794; box-shadow: 0 0 0 1px rgba(0,0,0,.12); opacity: 0; transition: opacity .12s; pointer-events: none; }
+.slide.editable:hover .link-badge { opacity: .75; }
+.link-badge.on, .slide.editable:hover .link-badge.on { opacity: 1; background: var(--accent); color: #fff; box-shadow: none; }
+.link-badge.own { pointer-events: auto; cursor: pointer; }
+.link-badge.own:hover { background: #b42318; }
+.link-outline { position: absolute; box-sizing: border-box; border: 0 dashed var(--accent); border-radius: 4px; pointer-events: none; }
+.link-outline.preview { background: rgba(47,111,235,.06); }
+.link-outline > span { position: absolute; left: 0; top: 0; background: var(--accent); color: #fff; font-family: var(--ui-font); padding: .25em .6em; white-space: nowrap; }
+.link-pick { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; z-index: 7; }
+.link-choice { position: absolute; box-sizing: border-box; border: 0 dashed var(--accent); background: rgba(47,111,235,.06); border-radius: 4px; cursor: pointer; }
+.link-choice:hover { background: rgba(47,111,235,.18); }
+
 /* Moving content between the areas of a layout, and the boundaries between them (editor only). */
 .canvas-viewport.arranging { user-select: none; }
 .slot-dragging { opacity: .5; z-index: 5; pointer-events: none; cursor: grabbing; }

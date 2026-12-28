@@ -12,7 +12,7 @@ import { isSlotted, layoutRoot, type AreaSpec, type LayoutNode, type SplitSpec }
  *   area width → text height (measured) → y positions and space left → image size.
  * A slide without `layout`, and elements without `slot`, are returned untouched (same object).
  */
-export interface Measured { h: number; /** Something (equation, long word, table cell) is wider than the box. */ tooWide: boolean }
+export interface Measured { h: number; /** Something (equation, long word, table cell) is wider than the box. */ tooWide: boolean; /** Tables: row boundaries from the top. */ rows?: number[] }
 export interface Measurer {
   text: (el: TextElement, width: number) => Measured;
   table: (el: TableElement, width: number) => Measured;

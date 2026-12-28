@@ -1,3 +1,5 @@
+import { obviousTarget, targetsFor } from '../model/anchor';
+import { flash } from '../store/persistence';
 import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import type { ImageElement, LineElement, ShapeElement, Slide, SlideElement, TextElement } from '../model/types';
 import { useStore } from '../store/store';
@@ -251,6 +253,21 @@ function SlotProps({ els, slide }: { els: SlideElement[]; slide: Slide }) {
   );
 }
 
+/** Link free elements to the picture, table or text they mark, so they follow it. */
+function LinkProps({ els, slide }: { els: SlideElement[]; slide: Slide }) {
+  const st = useStore.getState();
+  const linked = els.filter((e) => e.anchor);
+  if (linked.length) return <Btn wide title="연결을 끊습니다. 지금 자리에 그대로 남고, 다시 자동으로 연결되지 않습니다" onClick={() => st.unlink(linked.map((e) => e.id))}>연결 해제</Btn>;
+  const { marks, target } = obviousTarget(slide, els.map((e) => e.id));
+  const ids = marks.map((e) => e.id);
+  // A picture alone is content, not a mark: offered only when it lies on another one.
+  if (!ids.length || !targetsFor(slide, ids).length || (!target && marks.every((e) => e.type === 'image'))) return null;
+  return <Btn wide title="그림이나 표에 연결합니다. 옮기거나 크기가 바뀌면 함께 움직입니다" onClick={() => {
+    if (target) st.link(ids, target.id);
+    else { useStore.setState({ linkPick: ids }); flash('연결할 그림, 표 또는 글을 클릭하세요 (Esc 취소)'); }
+  }}>연결</Btn>;
+}
+
 function ArrangeProps({ count }: { count: number }) {
   const st = useStore.getState();
   return (
@@ -326,6 +343,7 @@ export function PropsBar() {
       {els.length > 0 && (
         <>
           <div className="spacer" />
+          <LinkProps els={els} slide={slide} />
           <SlotProps els={els} slide={slide} />
           <ArrangeProps count={els.length} />
         </>
