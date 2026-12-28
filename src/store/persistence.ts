@@ -1,8 +1,10 @@
 import { get, set, del, keys } from 'idb-keyval';
 import type { Asset, Deck } from '../model/types';
 import { initialDeck, uid } from '../model/defaults';
+import { newPresentation } from '../model/layout/slides';
 import { plainText } from '../editor/docUtils';
 import { useStore } from './store';
+import { layoutDeck } from './layout';
 
 // Autosave: the deck JSON and each image asset are stored separately in IndexedDB,
 // so typing doesn't re-serialize megabytes of image data.
@@ -57,7 +59,7 @@ export async function startSession() {
     }
     if (last !== undefined) await set(`deck:unreadable:${Date.now()}`, last);
     // Nothing to restore: start a fresh deck now that config.txt is loaded (the store's own initial deck predates it).
-    useStore.getState().loadDeck(initialDeck(), {});
+    useStore.getState().loadDeck(newPresentation(), {});
     await set(DECK_KEY, useStore.getState().deck);
   } catch (e) {
     console.error('startup restore failed', e);
@@ -358,14 +360,16 @@ function normalized(d: Deck): string {
   return JSON.stringify({
     title: d.title, themeColor: d.themeColor, fontFamily: d.fontFamily, sections: some(d.sections), citations: some(d.citations),
     slides: d.slides.map((s) => ({
-      background: s.background, notes: s.notes, reference: s.reference || '', kind: s.kind, citations: some(s.citations),
+      background: s.background, notes: s.notes, reference: s.reference || '', kind: s.kind, layout: s.layout, citations: some(s.citations),
       elements: s.elements.map((e) => (e.type === 'text' ? { ...e, id: undefined, h: undefined, doc: plainText(e.doc) } : { ...e, id: undefined })),
     })),
   });
 }
 /** A presentation equal to a brand-new default one (untouched) isn't worth archiving. */
 export function isPristine(deck: Deck): boolean {
-  return normalized(deck) === normalized(initialDeck()) // not cached: a new deck follows the current config.txt defaults;
+  // Not cached: a new deck follows the current config.txt defaults. `initialDeck` = the first slide of versions without layouts.
+  const now = normalized(deck);
+  return now === normalized(layoutDeck(null, newPresentation(), {}, { all: true })) || now === normalized(initialDeck());
 }
 
 /**
@@ -391,7 +395,7 @@ async function displaceCurrent(limit = RECOVERY_LIMIT) {
 /** Create a genuinely fresh presentation: one Title Slide, default title, empty history. */
 export async function newProject() {
   await displaceCurrent();
-  useStore.getState().loadDeck(initialDeck(), {}); // fresh unique Deck.id, no file association
+  useStore.getState().loadDeck(newPresentation(), {}); // fresh unique Deck.id, no file association
   useStore.setState({ fileHandle: null });
   await rememberFile(null, undefined);
   await saveWorking();

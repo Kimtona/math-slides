@@ -2,13 +2,23 @@ import type { SlideElement } from '../model/types';
 import { SLIDE_H, SLIDE_W } from '../model/types';
 import { boxOf, translate, unionBox } from '../model/geometry';
 import { currentSlide, useStore } from '../store/store';
+import { flash } from '../store/persistence';
+import { isSlotted } from '../model/layout/presets';
+
+/** Elements that may be moved by hand; explains itself when the selection is placed by the slide's layout. */
+export function movable(els: SlideElement[]): SlideElement[] {
+  const slide = currentSlide(), free = els.filter((e) => !isSlotted(slide, e));
+  if (els.length && !free.length) flash(LAYOUT_HOLDS);
+  return free;
+}
+export const LAYOUT_HOLDS = '레이아웃이 위치를 정하는 요소입니다. 직접 옮기려면 오른쪽 위 ‘자유 배치’를 누르세요';
 
 export type AlignKind = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom';
 
 /** Align to each other (2+ selected) or to the slide (1 selected). */
 export function alignSelection(kind: AlignKind) {
   const st = useStore.getState();
-  const els = currentSlide().elements.filter((e) => st.selection.includes(e.id));
+  const els = movable(currentSlide().elements.filter((e) => st.selection.includes(e.id)));
   if (!els.length) return;
   const ref = els.length === 1 ? { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H } : unionBox(els.map(boxOf))!;
   const orig = new Map(els.map((e) => [e.id, e]));
@@ -28,7 +38,7 @@ export function alignSelection(kind: AlignKind) {
 /** Equal gaps between 3+ selected elements. */
 export function distributeSelection(axis: 'h' | 'v') {
   const st = useStore.getState();
-  const els = currentSlide().elements.filter((e) => st.selection.includes(e.id));
+  const els = movable(currentSlide().elements.filter((e) => st.selection.includes(e.id)));
   if (els.length < 3) return;
   const pos = (e: SlideElement) => (axis === 'h' ? e.x : e.y);
   const size = (e: SlideElement) => (axis === 'h' ? e.w : e.h);
@@ -49,7 +59,7 @@ export function distributeSelection(axis: 'h' | 'v') {
 
 export function nudgeSelection(dx: number, dy: number) {
   const st = useStore.getState();
-  const els = currentSlide().elements.filter((e) => st.selection.includes(e.id));
+  const els = movable(currentSlide().elements.filter((e) => st.selection.includes(e.id)));
   const orig = new Map(els.map((e) => [e.id, e]));
   st.updateElements(els.map((e) => e.id), (d) => translate(d as SlideElement, orig.get(d.id)!, dx, dy));
 }

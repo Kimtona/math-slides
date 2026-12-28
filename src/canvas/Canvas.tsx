@@ -15,7 +15,11 @@ import { extractCitations, resolveCitation } from '../citations/resolve';
 import { findCitations } from '../citations/providers';
 import { TextEditor } from '../editor/TextEditor';
 import { armMathPick } from '../editor/mathNodes';
-import { insertImageFiles, insertTextAt } from './insert';
+import { insertImageFiles, insertTable, insertTextAt, pickImages } from './insert';
+import { movable } from './arrange';
+import { isSlotted } from '../model/layout/presets';
+import { tokensOf } from '../model/design';
+import { layoutInfo } from '../store/layout';
 import { scaleParagraphSizes } from '../editor/extensions';
 import { slideFontVars } from '../model/fonts';
 import { isQuickDrawBigEnough, newQuickDrawRect, quickDrawBox, QUICK_DRAW_COLOR, QUICK_DRAW_WIDTH } from '../model/quickDraw';
@@ -148,12 +152,16 @@ function startMove(e: React.PointerEvent, el: SlideElement) {
   }
   // Already selected text box, press on a rendered equation symbol: edit mode + symbol picking instead of a move (box moves from anywhere else).
   if (wasSelected && !e.shiftKey && el.type === 'text' && ids.length === 1 && armMathPick(e, el.id)) { st.startEditing(el.id, { x: e.clientX, y: e.clientY }); return; }
-  const idSet = new Set(ids);
+  const slide = currentSlide();
+  const held = slide.elements.filter((x) => ids.includes(x.id) && isSlotted(slide, x));
+  const idSet = new Set(ids.filter((i) => !held.some((x) => x.id === i))); // elements placed by the layout stay put
+  let told = false;
   const origs = new Map(currentSlide().elements.filter((x) => idSet.has(x.id)).map((x) => [x.id, x]));
-  const startBox = unionBox([...origs.values()].map(boxOf))!;
+  const startBox = unionBox([...origs.values()].map(boxOf)) ?? boxOf(el);
   const targets = snapTargets(otherBoxes(idSet));
 
   track(e, (ev, dx, dy) => {
+    if (!idSet.size) { if (!told) { told = true; movable(held); } return; }
     const s = useStore.getState();
     s.beginGesture();
     let guides: Guide[] = [];
@@ -168,7 +176,7 @@ function startMove(e: React.PointerEvent, el: SlideElement) {
     const s = useStore.getState();
     useStore.setState({ guides: [] });
     if (!moved && !e.shiftKey && followLinkLater(e.target as Element)) return;
-    if (moved) s.endGesture();
+    if (moved) { if (idSet.size) s.endGesture(); }
     else if (wasSelected && !e.shiftKey && el.type === 'text' && s.selection.length === 1) {
       // Click on an already-selected text box: start typing where clicked.
       s.startEditing(el.id, { x: ev.clientX, y: ev.clientY });
@@ -387,7 +395,7 @@ function startColumnResize(e: React.PointerEvent, el: TableElement, i: number, s
  * (inner boundaries and the outer right edge) and the "+" controls. Guides are pointer-less lines; the grips are the hit targets.
  * The outer-edge grip is split around the blue whole-table handles (middle and the two right corners) so they never overlap.
  */
-function TableOverlay({ el, scale }: { el: TableElement; scale: number }) {
+function TableOverlay({ el, scale, fixed }: { el: TableElement; scale: number; /** Width given by the slide's layout: only inner column boundaries move. */ fixed: boolean }) {
   const [hot, setHot] = useState<number | null>(null);
   const [active, setActive] = useState<number | null>(null);
   // The caption hangs below the table: keep the row "+" under it, never on top of it.
@@ -417,8 +425,8 @@ function TableOverlay({ el, scale }: { el: TableElement; scale: number }) {
           style={{ left: x - w / 2, top: el.y, height: el.h, borderLeftWidth: w }} />;
       })}
       {el.cols.slice(0, -1).map((_, i) => hit(i, `h${i}`, el.y, el.h))}
-      {mid - handleGap - (el.y + handleGap) > 2 && hit(n - 1, 'e-top', el.y + handleGap, mid - handleGap - (el.y + handleGap))}
-      {el.y + el.h - handleGap - (mid + handleGap) > 2 && hit(n - 1, 'e-bottom', mid + handleGap, el.y + el.h - handleGap - (mid + handleGap))}
+      {!fixed && mid - handleGap - (el.y + handleGap) > 2 && hit(n - 1, 'e-top', el.y + handleGap, mid - handleGap - (el.y + handleGap))}
+      {!fixed && el.y + el.h - handleGap - (mid + handleGap) > 2 && hit(n - 1, 'e-bottom', mid + handleGap, el.y + el.h - handleGap - (mid + handleGap))}
       <button type="button" className="table-add" title="열 추가" aria-label="Add column"
         style={{ left: el.x + el.w + gap + grip / 2, top: el.y + el.h / 2 - btn / 2, width: btn, height: btn, fontSize: 16 / scale }}
         onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => e.stopPropagation()} onClick={() => addCol(el.id, { end: true })}>+</button>
@@ -575,12 +583,14 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
   const fg = useStore((s) => themedTextColor(s.deck, s.deck.slides.find((x) => x.id === s.currentSlideId)!, el));
   const selected = useStore((s) => s.selection.length === 1 && s.selection[0] === el.id && s.cropEditId !== el.id);
 
+  // Placed by the slide's layout: the engine measures and sizes it.
+  const held = useStore((s) => { const sl = s.deck.slides.find((x) => x.id === s.currentSlideId); return !!sl && isSlotted(sl, el); });
   const editCell = useStore((s) => (s.editingId === el.id ? s.editCell : null));
   const activeCell = useStore((s) => (s.activeCell?.id === el.id && s.selection.length === 1 && s.selection[0] === el.id ? s.activeCell : null));
 
   // Tables are content-height too: store the measured height (selection frame, snapping, export), never resizing other elements.
   useLayoutEffect(() => {
-    if (el.type !== 'table' || !ref.current) return;
+    if (el.type !== 'table' || held || !ref.current) return;
     const node = ref.current;
     const measure = () => {
       const h = Math.round(node.offsetHeight);
@@ -591,11 +601,11 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
     const ro = new ResizeObserver(measure);
     ro.observe(node);
     return () => ro.disconnect();
-  }, [el.id, el.type]);
+  }, [el.id, el.type, held]);
 
   // Text boxes are auto-height: measure and store the height (used for selection, snapping, export).
   useLayoutEffect(() => {
-    if (el.type !== 'text' || !ref.current) return;
+    if (el.type !== 'text' || held || !ref.current) return;
     const node = ref.current;
     const measure = () => {
       const h = node.offsetHeight;
@@ -615,7 +625,7 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
     const mo = new MutationObserver(measure);
     mo.observe(node, { subtree: true, childList: true, attributes: true });
     return () => { ro.disconnect(); mo.disconnect(); };
-  }, [el.id, el.type, editing]);
+  }, [el.id, el.type, editing, held]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -651,6 +661,59 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
     </div>
   );
 });
+
+/**
+ * Editor-only marks of a slide with a layout: what belongs into its empty areas (click to fill; see onBgPointerDown) and
+ * where content no longer fits. Not elements: never stored, exported or shown in thumbnails and the presenter.
+ */
+function LayoutMarks({ slide }: { slide: Slide }) {
+  const deck = useStore((s) => s.deck);
+  const assets = useStore((s) => s.assets);
+  const { hints } = layoutInfo(deck, slide, assets);
+  const t = tokensOf(deck);
+  return (
+    <>
+      {hints.map((h) => {
+        const st = t.text[h.role];
+        const box = { left: h.box.x, top: h.box.y, width: h.box.w, height: h.box.h };
+        if (h.compact) return <div key={h.area} className="area-hint pill" data-area={h.area} data-kind={h.kind} style={box}>+ {h.label}</div>;
+        if (h.kind === 'media') return (
+          <div key={h.area} className="area-hint media" data-area={h.area} data-kind="media" style={box}>
+            <span className="area-add" data-add="image">🖼 이미지</span><span className="area-add" data-add="table">▦ 표</span>
+          </div>
+        );
+        return <div key={h.area} className="area-hint" data-area={h.area} data-kind={h.kind} style={{ ...box, fontSize: st.size, lineHeight: st.lineHeight, fontWeight: st.weight, textAlign: h.align }}>{h.label}</div>;
+      })}
+    </>
+  );
+}
+
+/** Click on an empty area: type there, or choose the picture / table for it. */
+function fillHint(target: Element, hint: HTMLElement) {
+  const area = hint.dataset.area!, st = useStore.getState();
+  if (hint.dataset.kind !== 'media') return st.fillArea(area, hint.dataset.kind === 'equation');
+  if (target.closest('[data-add="table"]')) insertTable(area);
+  else pickImages(area);
+}
+
+function OverflowMarks({ slide, scale }: { slide: Slide; scale: number }) {
+  const deck = useStore((s) => s.deck);
+  const assets = useStore((s) => s.assets);
+  const { issues } = layoutInfo(deck, slide, assets);
+  return (
+    <>
+      {issues.map((i) => {
+        const b = unionBox(slide.elements.filter((e) => e.slot?.area === i.area && isSlotted(slide, e)).map(boxOf));
+        if (!b) return null;
+        return (
+          <div key={i.area + i.kind} className="overflow-mark" data-overflow={i.area} style={{ left: b.x, top: b.y, width: b.w, height: b.h, borderWidth: 2 / scale }}>
+            <span style={{ fontSize: 12 / scale, padding: `${2 / scale}px ${6 / scale}px` }}>{i.kind === 'too-wide' ? '폭을 넘는 내용이 있습니다' : '내용이 넘칩니다'}</span>
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 /** Editor-only caption field (plain text) under the selected element. One undo step per editing session. */
 function CaptionInput({ el }: { el: SlideElement }) {
@@ -722,22 +785,23 @@ function SelectionOverlay({ scale }: { scale: number }) {
     left: h.includes('w') ? el.x : h.includes('e') ? el.x + el.w : el.x + el.w / 2,
     top: h.includes('n') ? el.y : h.includes('s') ? el.y + el.h : el.y + el.h / 2,
   });
+  const held = isSlotted(slide, el); // sized and placed by the layout: no resize handles
   const editing = editingId === el.id;
   const edge = 8 / scale;
   return (
     <>
       <div className={`sel-frame${editing ? ' editing' : ''}`} style={{ left: el.x, top: el.y, width: el.w, height: el.h, borderWidth: bw }}>
-        {editing && (['top', 'bottom', 'left', 'right'] as const).map((side) => (
+        {editing && !held && (['top', 'bottom', 'left', 'right'] as const).map((side) => (
           // While editing, the box can still be dragged by its border.
           <div key={side} className={`edge-grab ${side}`} style={{ [side]: -edge / 2, ...(side === 'top' || side === 'bottom' ? { height: edge } : { width: edge }) }}
             onPointerDown={(e) => { e.stopPropagation(); useStore.getState().stopEditing(); startMove(e, el); }} />
         ))}
       </div>
-      {handles.map((h) => (
+      {!held && handles.map((h) => (
         <div key={h} className={`handle h-${h}`} style={{ ...pos(h), width: hs, height: hs, borderWidth: bw }}
           onPointerDown={(e) => startResize(e, el, h)} />
       ))}
-      {el.type === 'table' && <TableOverlay el={el} scale={scale} />}
+      {el.type === 'table' && <TableOverlay el={el} scale={scale} fixed={held} />}
       {el.type === 'shape' && el.shape === 'blockArrow' && !editing && (['shaft', 'head'] as const).map((k) => {
         const at = blockArrowHandles(el)[k];
         return <div key={k} className={`handle adjust adjust-${k}`} style={{ left: el.x + at.x, top: el.y + at.y, width: hs * 0.85, height: hs * 0.85, borderWidth: bw }}
@@ -926,6 +990,8 @@ export function Canvas() {
       useStore.getState().select([...new Set([...base, ...hit])]);
     }, (_ev, moved) => {
       setMarquee(null);
+      const hint = moved ? null : (e.target as Element).closest<HTMLElement>('.area-hint');
+      if (hint) { fillHint(e.target as Element, hint); return; }
       const inside = start.x >= 0 && start.y >= 0 && start.x <= SLIDE_W && start.y <= SLIDE_H;
       // Click on empty slide area (with nothing selected) creates a text box right there.
       // (Shift is allowed: it only previews alignment guides, and with nothing selected it adds nothing to a marquee.)
@@ -949,10 +1015,12 @@ export function Canvas() {
         <div ref={slideRef} className="slide editable" style={{ width: SLIDE_W, height: SLIDE_H, transform: `scale(${scale})`, background: slide.background, ['--todo-accent' as string]: todoAccent({ themeColor }), ...slideFontVars(fontFamily) }}>
           <div className="slide-content" onClickCapture={(e) => { if ((e.target as Element).closest('.el a[href]')) e.preventDefault(); }}>
             <ThemeDecor slide={slide} />
+            <LayoutMarks slide={slide} />
             {slide.elements.map((el) => <CanvasElement key={el.id} el={el} editing={editingId === el.id} />)}
             <CanvasFooter slideId={slide.id} />
           </div>
           <div className="overlay">
+            <OverflowMarks slide={slide} scale={scale} />
             <SelectionOverlay scale={scale} />
             <Guides scale={scale} preview={shiftPreview} />
             {quickBox && <div className="quick-draw-preview" style={{ left: quickBox.x, top: quickBox.y, width: quickBox.w, height: quickBox.h, boxShadow: `inset 0 0 0 ${QUICK_DRAW_WIDTH}px ${QUICK_DRAW_COLOR}` }} />}

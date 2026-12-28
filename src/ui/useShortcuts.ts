@@ -25,7 +25,7 @@ export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState();
-      if (st.presenting || st.exportMode) return;
+      if (st.presenting || st.exportMode || st.layoutPicker) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       const typing = isTyping(e.target);
@@ -87,8 +87,9 @@ export function useShortcuts() {
         return go(() => idx > 0 && st.goToSlide(slides[idx - 1].id));
       }
       if (mod || e.altKey) return;
+      if (e.key === '/') return go(() => useStore.setState({ layoutPicker: 'change' }));
       const inserts: Record<string, () => void> = {
-        t: insertTextCenter, m: insertMathBox, i: pickImages, r: () => insertShape('rect'),
+        t: insertTextCenter, m: insertMathBox, i: () => pickImages(), r: () => insertShape('rect'),
         o: () => insertShape('ellipse'), l: () => insertLine(false), a: () => insertLine(true),
       };
       if (inserts[k]) return go(inserts[k]);

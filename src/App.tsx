@@ -8,6 +8,7 @@ import { Canvas } from './canvas/Canvas';
 import { MathPopover } from './editor/MathPopover';
 import { LinkPopover } from './editor/LinkPopover';
 import { EmojiPickerHost } from './editor/EmojiPicker';
+import { LayoutPicker } from './ui/LayoutPicker';
 import { Presenter } from './ui/Presenter';
 import { PrintRoot } from './export/PrintRoot';
 import { useShortcuts } from './ui/useShortcuts';
@@ -68,6 +69,7 @@ export default function App() {
         <MathPopover />
         <LinkPopover />
         <EmojiPickerHost />
+        <LayoutPicker />
       </div>
       <PrintRoot />
       {presenting && <Presenter />}

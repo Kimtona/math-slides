@@ -301,6 +301,26 @@ kbd { font-family: var(--ui-font); font-size: 11px; background: #f1f3f5; border:
 .math-stale { opacity: .45; }
 
 /* ---------- selection overlay ---------- */
+/* ---------- layout: empty areas, overflow, chooser (editor only) ---------- */
+.area-hint { position: absolute; box-sizing: border-box; color: #aeb5bd; border-radius: 6px; outline: 1.5px dashed transparent; cursor: text; user-select: none; word-break: keep-all; }
+.area-hint:hover { outline-color: #b9cdf3; background: rgba(47,111,235,.03); }
+.area-hint.media { display: flex; align-items: center; justify-content: center; gap: 16px; outline-color: #d5dae0; background: #fafbfc; cursor: pointer; }
+.area-add { font-size: 20px; color: #6b7480; padding: 10px 18px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.area-add:hover { border-color: var(--accent); color: var(--accent); }
+.area-hint.pill { font-size: 14px; line-height: 20px; cursor: pointer; opacity: .75; }
+.area-hint.pill:hover { opacity: 1; color: var(--accent); }
+.overflow-mark { position: absolute; border-style: dashed; border-color: #d97706; pointer-events: none; }
+.overflow-mark > span { position: absolute; right: 0; top: 0; background: #d97706; color: #fff; font-family: var(--ui-font); white-space: nowrap; }
+.thumb-over { position: absolute; right: 4px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #d97706; color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
+.layout-backdrop { position: fixed; inset: 0; z-index: 150; }
+.layout-picker { position: fixed; z-index: 151; left: 50%; top: 96px; transform: translateX(-50%); width: 620px; max-height: calc(100vh - 120px); overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.18); padding: 12px; font-family: var(--ui-font); outline: none; }
+.layout-picker h3 { margin: 2px 4px 10px; font-size: 13px; font-weight: 600; }
+.layout-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.layout-card { border: 0; background: none; border-radius: 8px; padding: 6px; cursor: pointer; font: inherit; font-size: 12px; color: var(--ink); }
+.layout-card svg { display: block; width: 100%; border-radius: 4px; box-shadow: 0 0 0 1px var(--line); margin-bottom: 5px; }
+.layout-card.active { background: var(--accent-soft); }
+.layout-card.current svg { box-shadow: 0 0 0 2px var(--accent); }
+
 .overlay { position: absolute; inset: 0; pointer-events: none; }
 .sel-frame { position: absolute; border-style: solid; border-color: var(--accent); pointer-events: none; }
 .sel-frame.thin { border-color: rgba(47,111,235,.6); }

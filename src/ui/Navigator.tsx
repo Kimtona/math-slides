@@ -5,6 +5,7 @@ import { useStore } from '../store/store';
 import { SlideView } from '../render/ElementView';
 import { Icons } from './controls';
 import { MOD } from './Toolbar';
+import { layoutInfo } from '../store/layout';
 
 const THUMB_W = 176;
 
@@ -19,6 +20,12 @@ const Thumb = memo(function Thumb({ slide, index, total }: { slide: Slide; index
     </div>
   );
 });
+
+/** Marks a slide whose content does not fit its layout. */
+function OverflowBadge({ slide }: { slide: Slide }) {
+  const over = useStore((s) => !!slide.layout && layoutInfo(s.deck, slide, s.assets).issues.length > 0);
+  return over ? <span className="thumb-over" title="내용이 레이아웃 영역을 넘습니다">!</span> : null;
+}
 
 export function Navigator() {
   const slides = useStore((s) => s.deck.slides);
@@ -67,6 +74,7 @@ export function Navigator() {
             onContextMenu={(e) => { e.preventDefault(); st().goToSlide(s.id); setMenu({ x: e.clientX, y: e.clientY, id: s.id }); }}>
             <span className="thumb-num">{i + 1}</span>
             <Thumb slide={s} index={i} total={slides.length} />
+            <OverflowBadge slide={s} />
           </div>
         ))}
         <button className="add-slide" title="새 슬라이드 (슬라이드 목록에서 Enter)" onClick={() => st().addSlide()}>
@@ -76,6 +84,9 @@ export function Navigator() {
       {menu && (
         <div className="menu context" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
           <div className="menu-item" onClick={() => { st().addSlide(menu.id); setMenu(null); }}>새 슬라이드 <span className="menu-kbd">↵</span></div>
+          <div className="menu-item" onClick={() => { useStore.setState({ layoutPicker: 'new' }); setMenu(null); }}>레이아웃 골라 새 슬라이드…</div>
+          <div className="menu-item" onClick={() => { useStore.setState({ layoutPicker: 'change' }); setMenu(null); }}>레이아웃 변경… <span className="menu-kbd">/</span></div>
+          <div className="menu-sep" />
           <div className="menu-item" onClick={() => { st().duplicateSlide(menu.id); setMenu(null); }}>슬라이드 복제 <span className="menu-kbd">{MOD}D</span></div>
           <div className="menu-item" onClick={() => { st().addTitleSlide(menu.id); setMenu(null); }}>제목 슬라이드 추가</div>
           <div className="menu-item" onClick={() => { st().addTocSlide(); setMenu(null); }}>

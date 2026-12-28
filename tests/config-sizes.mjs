@@ -78,7 +78,7 @@ const deck = () => evaluate('JSON.stringify(store.getState().deck)');
 const slideEls = () => evaluate("store.getState().deck.slides[store.getState().deck.slides.findIndex((s) => s.id === store.getState().currentSlideId)].elements");
 const fam = (elId) => evaluate(`getComputedStyle(document.querySelector('.slide.editable [data-el-id="${elId}"]')).fontFamily`);
 async function typeHeading(prefix, text) {
-  await evaluate('store.getState().addSlide()'); await pause(300);
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause(300);
   await evaluate(`store.getState().startEditing(store.getState().deck.slides.find((s) => s.id === store.getState().currentSlideId).elements[1].id, 'all')`);
   await until(() => evaluate('!!active()'), 'editor');
   await evaluate('active().commands.selectAll(); active().commands.deleteSelection()');
@@ -105,7 +105,7 @@ async function reload(lines) {
 }
 /** A new `prefix ` line on a fresh slide; returns the stored paragraph size and what the toolbar shows for it. */
 async function heading(prefix) {
-  await evaluate('store.getState().addSlide()'); await pause(300);
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause(300);
   await evaluate(`store.getState().startEditing(store.getState().deck.slides.find((s) => s.id === store.getState().currentSlideId).elements[1].id, 'all')`);
   await until(() => evaluate('!!active()'), 'editor');
   await evaluate('active().commands.selectAll(); active().commands.deleteSelection()');
@@ -153,7 +153,7 @@ try {
       assert.equal(size(h.shown), c.stored, `${p}: toolbar shows ${c.stored} for ${c.label}, got ${h.shown}`);
     }
     // a new text box uses body-size, and the toolbar shows the same number
-    await evaluate('store.getState().addSlide()'); await pause(300);
+    await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause(300);
     await evaluate('insert.insertTextCenter()'); await pause(400);
     assert.equal(size(await toolbar()), c.stored, `new text box: toolbar shows ${c.stored} for ${c.label}`);
     const box = await evaluate("store.getState().deck.slides.find((s) => s.id === store.getState().currentSlideId).elements.at(-1).style.fontSize");

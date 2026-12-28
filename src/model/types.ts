@@ -52,6 +52,14 @@ export type LayoutId =
   | 'title' | 'title-left' | 'toc' | 'section' | 'content' | 'two-column' | 'three-column' | 'two-row'
   | 'image-left' | 'image-right' | 'figure' | 'equation' | 'compare' | 'result' | 'takeaway' | 'finish' | 'blank';
 
+/** Which design tokens a deck uses (see model/design.ts). Stored once, so changing config.txt never restyles a deck. */
+export interface DeckDesign {
+  /** 'academic' = the design of new decks; 'classic' = keeps the look of decks made before layouts existed. */
+  base: 'academic' | 'classic';
+  /** px sizes that replace the base's own. */
+  sizes?: { deckTitle?: number; title?: number; heading?: number; body?: number };
+}
+
 export interface SlideLayout {
   preset: LayoutId;
   /** Changed proportions of named splits (e.g. { columns: [60, 40] }). Absent = the preset's own. */
@@ -177,6 +185,8 @@ export interface TableElement extends ElementBase {
   padScale?: number;
   /** Custom line color (#rrggbb) for every table line (width stays fixed). Absent = the style's default grays. */
   borderColor?: string;
+  /** Text style properties the user set by hand: the design tokens no longer write them. */
+  styleOverrides?: ('fontSize' | 'color' | 'lineHeight')[];
 }
 
 export type SlideElement = TextElement | ImageElement | ShapeElement | LineElement | EmojiElement | TableElement;
@@ -242,6 +252,8 @@ export interface Deck {
   themeColor?: string;
   /** Citation metadata registry. */
   citations?: Record<ID, Citation>;
+  /** Design of slides that use a layout. Absent = no slide has ever used one (older decks). */
+  design?: DeckDesign;
 }
 
 export interface Asset {

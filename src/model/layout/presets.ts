@@ -1,4 +1,4 @@
-import type { LayoutId } from '../types';
+import type { LayoutId, Slide, SlideElement } from '../types';
 import type { DesignTokens, TextRoleId } from '../design';
 
 type Gap = 'title' | 'column' | 'row' | 'block' | 'heading';
@@ -6,7 +6,7 @@ type Gap = 'title' | 'column' | 'row' | 'block' | 'heading';
 type Size = 'auto' | number;
 
 /** A named place for content. Its blocks are stacked top to bottom; images take the height the other blocks leave. */
-export interface AreaSpec { kind: 'area'; name: string; text: TextRoleId; size: Size; align?: 'left' | 'center'; valign?: 'top' | 'center' }
+export interface AreaSpec { kind: 'area'; name: string; text: TextRoleId; size: Size; align?: 'left' | 'center'; valign?: 'top' | 'center'; /** Keeps one line of room while empty, so the content below starts at the same height on every slide. */ reserve?: boolean }
 /** 'rows' stacks its children vertically, 'columns' puts them side by side (a named split's proportions can be changed per slide). */
 export interface SplitSpec { kind: 'rows' | 'columns'; name?: string; size: Size; gap: Gap; valign?: 'top' | 'center'; children: LayoutNode[] }
 export type LayoutNode = AreaSpec | SplitSpec;
@@ -16,7 +16,7 @@ export interface LayoutPreset { id: LayoutId; label: string; root: LayoutNode | 
 const area = (name: string, text: TextRoleId, size: Size = 1, o: Partial<AreaSpec> = {}): AreaSpec => ({ kind: 'area', name, text, size, ...o });
 const rows = (gap: Gap, children: LayoutNode[], o: Partial<SplitSpec> = {}): SplitSpec => ({ kind: 'rows', gap, size: 1, children, ...o });
 const columns = (children: LayoutNode[], o: Partial<SplitSpec> = {}): SplitSpec => ({ kind: 'columns', name: 'columns', gap: 'column', size: 1, children, ...o });
-const title = area('title', 'title', 'auto');
+const title = area('title', 'title', 'auto', { reserve: true });
 const titled = (...body: LayoutNode[]) => rows('title', [title, ...body]);
 
 /** Columns with optional headings: headings share one row, so the texts below start at the same height even if one heading wraps. */
@@ -52,3 +52,13 @@ export function areaNames(node: LayoutNode | null): string[] {
   if (!node) return [];
   return node.kind === 'area' ? [node.name] : node.children.flatMap(areaNames);
 }
+
+export const findArea = (node: LayoutNode | null, name: string): AreaSpec | null =>
+  !node ? null : node.kind === 'area' ? (node.name === name ? node : null) : node.children.reduce<AreaSpec | null>((hit, c) => hit ?? findArea(c, name), null);
+
+/** Root of the slide's layout, or null when it has none (free slide, blank, or a preset of a newer version). */
+export const layoutRoot = (slide: Pick<Slide, 'layout'>): LayoutNode | null => (slide.layout && LAYOUT_PRESETS[slide.layout.preset]?.root) || null;
+
+/** True when the layout engine places this element (so it cannot be dragged or resized by hand). */
+export const isSlotted = (slide: Pick<Slide, 'layout'>, el: SlideElement): boolean =>
+  !!el.slot && (el.type === 'text' || el.type === 'image' || el.type === 'table') && !!findArea(layoutRoot(slide), el.slot.area);

@@ -3,6 +3,10 @@
  * The layout engine and its presets read every size and distance from here and contain no numbers of their own.
  * Units: px on the 1280×720 slide unless noted.
  */
+import { getConfig } from './config';
+import { TYPOGRAPHY } from './typography';
+import type { Deck, DeckDesign } from './types';
+
 export type TextRoleId = 'deckTitle' | 'section' | 'statement' | 'title' | 'heading' | 'toc' | 'body' | 'note' | 'equation' | 'meta';
 
 export interface RoleStyle { size: number; lineHeight: number; weight?: number; color: string; paraGap?: number }
@@ -63,4 +67,66 @@ export function compactDesign(t: DesignTokens): DesignTokens {
     text: { ...t.text, body: step(t.text.body, 20), note: step(t.text.note, 20), toc: step(t.text.toc, 22), heading: step(t.text.heading, 24) },
     space: { ...t.space, title: Math.round(t.space.title * 0.75), row: Math.round(t.space.row * 0.75), block: Math.round(t.space.block * 0.75) },
   };
+}
+
+// ---------- which tokens a deck uses ----------
+
+/** Decks made before layouts existed: their own sizes, black regular text and tighter lines, so new slides match the old ones. */
+const CLASSIC: DesignTokens = {
+  ...DEFAULT_DESIGN,
+  text: Object.fromEntries((Object.entries(DEFAULT_DESIGN.text) as [TextRoleId, RoleStyle][]).map(([id, r]) => {
+    const h3 = TYPOGRAPHY.h3, size = { deckTitle: TYPOGRAPHY.h1, section: TYPOGRAPHY.h1, statement: TYPOGRAPHY.h2, title: TYPOGRAPHY.h2, heading: h3, toc: h3, body: h3, note: h3, equation: h3, meta: h3 }[id];
+    return [id, { size, lineHeight: id === 'toc' ? 1.6 : 1.35, color: id === 'meta' ? '#404040' : '#000000', ...(id === 'heading' ? { weight: 700 } : {}) }];
+  })) as DesignTokens['text'],
+  table: { size: TYPOGRAPHY.body, lineHeight: 1.35, color: '#000000' },
+  space: { ...DEFAULT_DESIGN.space, marginTop: 40, title: 24 },
+  fit: {
+    title: { steps: [50, 45, 40], maxLines: 2 }, deckTitle: { steps: [80, 70, 60], maxLines: 3 },
+    table: { steps: [25, 22, 20] }, equation: { steps: [30, 27, 24] },
+  },
+};
+
+const BASES = { academic: DEFAULT_DESIGN, classic: CLASSIC };
+const cache = new WeakMap<DeckDesign, DesignTokens>();
+
+export function tokensOf(deck: Pick<Deck, 'design'>): DesignTokens {
+  const d = deck.design;
+  if (!d) return CLASSIC;
+  const hit = cache.get(d);
+  if (hit) return hit;
+  const base = BASES[d.base] ?? DEFAULT_DESIGN, z = d.sizes ?? {};
+  const resize = (roles: TextRoleId[], from: number, to: number | undefined) => (t: DesignTokens): DesignTokens => {
+    if (!to || to === from) return t;
+    const k = to / from, by = (v: number) => (v === from ? to : Math.round(v * k * 2) / 2);
+    const text = { ...t.text };
+    for (const r of roles) text[r] = { ...text[r], size: by(text[r].size) };
+    const fit = { ...t.fit };
+    if (roles.includes('title')) fit.title = { ...fit.title, steps: fit.title.steps.map(by) };
+    if (roles.includes('deckTitle')) fit.deckTitle = { ...fit.deckTitle, steps: fit.deckTitle.steps.map(by) };
+    return { ...t, text, fit };
+  };
+  const t = [
+    resize(['deckTitle', 'section'], base.text.deckTitle.size, z.deckTitle),
+    resize(['title', 'statement'], base.text.title.size, z.title),
+    resize(['heading'], base.text.heading.size, z.heading),
+    resize(['body', 'note', 'meta', 'toc'], base.text.body.size, z.body),
+  ].reduce((acc, f) => f(acc), base);
+  cache.set(d, t);
+  return t;
+}
+
+/** Design of a new presentation: the standard one; sizes the user configured in config.txt win. */
+export function newDeckDesign(): DeckDesign {
+  const c = getConfig();
+  const sizes = {
+    ...(c.heading1 !== TYPOGRAPHY.h1 ? { deckTitle: c.heading1 } : {}), ...(c.heading2 !== TYPOGRAPHY.h2 ? { title: c.heading2 } : {}),
+    ...(c.heading3 !== TYPOGRAPHY.h3 ? { heading: c.heading3 } : {}), ...(c.bodySize !== TYPOGRAPHY.body ? { body: c.bodySize } : {}),
+  };
+  return { base: 'academic', ...(Object.keys(sizes).length ? { sizes } : {}) };
+}
+
+/** Design an older presentation gets with its first layout slide: the sizes its slides are made with. */
+export function classicDeckDesign(): DeckDesign {
+  const c = getConfig();
+  return { base: 'classic', sizes: { deckTitle: c.heading1, title: c.heading2, heading: c.heading3, body: c.heading3 } };
 }

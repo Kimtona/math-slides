@@ -2,6 +2,7 @@ import type { Deck, Slide, SlideElement } from './types';
 import { SLIDE_H, SLIDE_W } from './types';
 import { DEFAULT_TEXT_COLOR } from './defaults';
 import { presetHex } from './colors';
+import { isSlotted, layoutRoot } from './layout/presets';
 
 /**
  * Presentation Theme Color — one presentation-level value (`Deck.themeColor`, absent = White) that drives
@@ -38,19 +39,28 @@ function titleElementOf(deck: ThemeDeck, slide: Slide): SlideElement | undefined
   const linked = deck.titleElementId ? slide.elements.find((e) => e.id === deck.titleElementId) : undefined;
   return linked ?? (slide.kind === 'title' ? slide.elements.find((e) => e.type === 'text') : undefined);
 }
-const isTitleSlide = (deck: ThemeDeck, slide: Slide) => !!titleElementOf(deck, slide);
+const isTitleSlide = (deck: ThemeDeck, slide: Slide) => (layoutRoot(slide) ? TITLE_LAYOUTS.has(slide.layout!.preset) : !!titleElementOf(deck, slide));
+const TITLE_LAYOUTS = new Set(['title', 'title-left']), CENTER_LAYOUTS = new Set(['takeaway', 'finish']);
+/** Section divider: the generated Part n slides and the section layout (the theme fills the whole slide). */
+export const isSectionSlide = (slide: Pick<Slide, 'kind' | 'layout'>) => slide.kind === 'subtitle' || slide.layout?.preset === 'section';
+/** The title of a slide with a layout. */
+const layoutTitle = (slide: Slide) => (layoutRoot(slide) ? slide.elements.find((e) => e.type === 'text' && e.slot?.area === 'title') : undefined);
 
 /** Where the theme paints on this slide (null = nothing, e.g. White theme). */
 export function themeLayout(deck: ThemeDeck, slide: Slide): ThemeLayout | null {
   if (!isThemed(deck)) return null;
   const color = themeColorOf(deck), fg = getReadableTextColor(color);
-  if (slide.kind === 'subtitle') return { color, fg, rects: [{ name: 'Theme Section Background', x: 0, y: 0, w: SLIDE_W, h: SLIDE_H }] };
+  if (isSectionSlide(slide)) return { color, fg, rects: [{ name: 'Theme Section Background', x: 0, y: 0, w: SLIDE_W, h: SLIDE_H }] };
   const rects: ThemeRect[] = [];
   const footer: ThemeRect = { name: 'Theme Footer Accent', x: 0, y: SLIDE_H - FOOTER_ACCENT_H, w: SLIDE_W, h: FOOTER_ACCENT_H };
+  const placed = layoutTitle(slide);
   if (isTitleSlide(deck, slide)) {
-    const t = titleElementOf(deck, slide)!;
-    rects.push({ name: 'Theme Title Band', x: 48, y: Math.max(0, t.y - 24), w: SLIDE_W - 96, h: t.h + 48 });
-  } else if (slide.kind !== 'thanks') rects.push({ name: 'Theme Header Band', x: 0, y: 0, w: SLIDE_W, h: HEADER_H });
+    const t = layoutRoot(slide) ? placed : titleElementOf(deck, slide);
+    if (t) rects.push({ name: 'Theme Title Band', x: 48, y: Math.max(0, t.y - 24), w: SLIDE_W - 96, h: t.h + 48 });
+  } else if (slide.kind !== 'thanks' && !CENTER_LAYOUTS.has(slide.layout?.preset ?? '')) {
+    // The band follows a title that takes two lines (it ends halfway to the content below).
+    rects.push({ name: 'Theme Header Band', x: 0, y: 0, w: SLIDE_W, h: placed ? Math.max(HEADER_H - 6, placed.y + placed.h + 12) : HEADER_H });
+  }
   rects.push(footer);
   return { color, fg, rects };
 }
@@ -59,15 +69,20 @@ const TEMPLATE_DARK = new Set([DEFAULT_TEXT_COLOR.toLowerCase(), presetHex('Dark
 
 /**
  * Text drawn directly on a theme-colored area gets the readable foreground — but only when its box color is
- * still a default (black / template dark gray). Colors the user chose (box or run colors) are never touched.
+ * still a default (black / template dark gray, or the design's color on a slide with a layout). Colors the user
+ * chose (box or run colors) are never touched.
  */
 export function themedTextColor(deck: ThemeDeck, slide: Slide, el: SlideElement): string | null {
-  if (el.type !== 'text' || !TEMPLATE_DARK.has(el.style.color.toLowerCase())) return null;
+  if (el.type !== 'text') return null;
+  const byDesign = isSlotted(slide, el) && !el.styleOverrides?.includes('color');
+  if (!byDesign && !TEMPLATE_DARK.has(el.style.color.toLowerCase())) return null;
   const layout = themeLayout(deck, slide);
   if (!layout) return null;
-  if (slide.kind === 'subtitle') return layout.fg;
-  if (isTitleSlide(deck, slide)) return el.id === titleElementOf(deck, slide)?.id ? layout.fg : null;
-  return layout.rects.some((r) => r.name === 'Theme Header Band') && el.y >= 0 && el.y + el.h <= HEADER_H + 8 ? layout.fg : null;
+  if (isSectionSlide(slide)) return layout.fg;
+  if (byDesign) return el.slot!.area === 'title' && !CENTER_LAYOUTS.has(slide.layout!.preset) ? layout.fg : null;
+  if (isTitleSlide(deck, slide)) return !layoutRoot(slide) && el.id === titleElementOf(deck, slide)?.id ? layout.fg : null;
+  const band = layout.rects.find((r) => r.name === 'Theme Header Band');
+  return band && el.y >= 0 && el.y + el.h <= band.h + 8 ? layout.fg : null;
 }
 
 export const TODO_FALLBACK_ACCENT = '#2F6FEB';

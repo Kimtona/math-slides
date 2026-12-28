@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useSyncExternalStore } from 'react';
-import type { ImageElement, LineElement, ShapeElement, SlideElement, TextElement } from '../model/types';
+import type { ImageElement, LineElement, ShapeElement, Slide, SlideElement, TextElement } from '../model/types';
 import { useStore } from '../store/store';
 import { getActiveEditor, onActiveEditorChange } from '../editor/active';
 import { Btn, Icons, NumberField, Popover, Sep, WidthButton } from './controls';
@@ -13,6 +13,7 @@ import { SLIDE_FONTS, deckFont, type SlideFont } from '../model/fonts';
 import { HighlightButton, PaletteColorButton, ShapeFillButton, TextColorButton, ThemeColorButton } from './TextColorPalette';
 import { alignSelection, distributeSelection } from '../canvas/arrange';
 import { duplicateSelection } from '../canvas/insert';
+import { isSlotted, layoutRoot, LAYOUT_PRESETS } from '../model/layout/presets';
 import { CaptionButton } from './CaptionButton';
 import { TableProps } from './TableProps';
 import { openLinkPopover } from '../editor/linkMark';
@@ -234,6 +235,22 @@ function ImageProps({ el }: { el: ImageElement }) {
   );
 }
 
+/** Whether the slide's layout places the selection or the user does. */
+function SlotProps({ els, slide }: { els: SlideElement[]; slide: Slide }) {
+  if (!layoutRoot(slide)) return null;
+  const st = useStore.getState();
+  const held = els.filter((e) => isSlotted(slide, e));
+  const free = els.filter((e) => !isSlotted(slide, e) && (e.type === 'text' || e.type === 'image' || e.type === 'table'));
+  const own = held.filter((e) => (e.type === 'text' || e.type === 'table') && e.styleOverrides?.length);
+  return (
+    <>
+      {own.length > 0 && <Btn wide title="직접 바꾼 글자 크기·색·정렬을 지우고 디자인 기본값을 따릅니다" onClick={() => st.resetStyle(own.map((e) => e.id))}>기본 스타일</Btn>}
+      {held.length > 0 && <Btn wide title="레이아웃에서 빼서 직접 옮기고 크기를 조절합니다" onClick={() => st.setFree(held.map((e) => e.id), true)}>자유 배치</Btn>}
+      {!held.length && free.length > 0 && <Btn wide title="슬라이드 레이아웃의 빈 영역에 맞춰 넣습니다" onClick={() => st.setFree(free.map((e) => e.id), false)}>레이아웃에 넣기</Btn>}
+    </>
+  );
+}
+
 function ArrangeProps({ count }: { count: number }) {
   const st = useStore.getState();
   return (
@@ -279,6 +296,8 @@ export function PropsBar() {
         <>
           <span className="small-label">슬라이드 {slideIdx + 1} / {total}</span>
           <Sep />
+          <Btn wide title="이 슬라이드의 레이아웃 ( / )" onClick={() => useStore.setState({ layoutPicker: 'change' })}>레이아웃: {slide.layout ? LAYOUT_PRESETS[slide.layout.preset]?.label ?? '자유 배치' : '자유 배치'}</Btn>
+          <Sep />
           <span className="small-label">글꼴</span>
           <FontButton title="프레젠테이션 전체 글꼴 — 모든 슬라이드의 모든 텍스트에 적용" value={deckFont(deck.fontFamily)} onChange={setDeckFont} />
           <ThemeColorButton value={themeColorOf(deck)} onChange={(c) => useStore.getState().commit((d) => { d.themeColor = c; })} />
@@ -307,6 +326,7 @@ export function PropsBar() {
       {els.length > 0 && (
         <>
           <div className="spacer" />
+          <SlotProps els={els} slide={slide} />
           <ArrangeProps count={els.length} />
         </>
       )}

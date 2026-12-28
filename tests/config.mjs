@@ -78,7 +78,7 @@ const deck = () => evaluate('JSON.stringify(store.getState().deck)');
 const slideEls = () => evaluate("store.getState().deck.slides[store.getState().deck.slides.findIndex((s) => s.id === store.getState().currentSlideId)].elements");
 const fam = (elId) => evaluate(`getComputedStyle(document.querySelector('.slide.editable [data-el-id="${elId}"]')).fontFamily`);
 async function typeHeading(prefix, text) {
-  await evaluate('store.getState().addSlide()'); await pause(300);
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause(300);
   await evaluate(`store.getState().startEditing(store.getState().deck.slides.find((s) => s.id === store.getState().currentSlideId).elements[1].id, 'all')`);
   await until(() => evaluate('!!active()'), 'editor');
   await evaluate('active().commands.selectAll(); active().commands.deleteSelection()');
@@ -136,7 +136,7 @@ try {
   const oldDoc = (await evaluate('store.getState().deck.slides')).flatMap((s) => s.elements).find((e) => e.id === old.elId);
   assert.equal(oldDoc.doc.content[0].attrs.fontSize, 80, 'the existing heading keeps 80');
   assert.equal((await typeHeading('##', 'x')).size, 40); assert.equal((await typeHeading('###', 'x')).size, 32); assert.equal((await typeHeading('####', 'x')).size, 20);
-  await evaluate('store.getState().addSlide()'); await pause(300);
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause(300);
   await evaluate("insert.insertTextCenter()"); await pause(300);
   const newText = (await slideEls()).filter((e) => e.type === 'text').at(-1); // the box just inserted (after the content template's two)
   assert.ok(newText, 'a new text box exists'); assert.deepEqual([newText.style.fontSize, newText.style.fontFamily], [20, 'Pretendard']);
@@ -156,7 +156,7 @@ try {
   console.log('PASS new elements follow the config, existing ones keep their formatting');
 
   // ---- image radius preset ----
-  await evaluate('store.getState().addSlide()'); await pause(300);
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause(300);
   for (const [color, name] of [['#2563eb', 'a'], ['#16a34a', 'b']]) { await evaluate(`png(${JSON.stringify(color)}, ${JSON.stringify(name)}).then((f) => insert.insertImageFiles([f]))`); await pause(400); }
   const [imgA, imgB] = (await slideEls()).filter((e) => e.type === 'image');
   await evaluate(`store.getState().updateElements(['${imgA.id}'], (e) => { e.radius = 12; })`);
@@ -228,7 +228,7 @@ try {
   await writeFile(configPath, GOOD);
   await launch();
   const first = await evaluate('store.getState().deck.slides[0].elements.map((e) => [e.style.fontSize, e.style.fontFamily])');
-  assert.deepEqual(first, [[66.67, 'Pretendard'], [32, 'Pretendard']], 'a brand-new deck starts with the configured title/subtitle sizes and font');
+  assert.deepEqual(first, [[66.67, 'Pretendard']], 'a brand-new deck starts with the configured title size and font (its subtitle is an empty area)');
   console.log('PASS first deck on a fresh profile follows the config');
 } finally {
   await quit();

@@ -47,6 +47,8 @@ function applyEditor(fn: (ed: Editor) => void, forBoxes?: (doc: TextElement['doc
   });
 }
 
+const isBoldBox = (t: TextElement) => (t.style.fontWeight ?? 400) >= 600;
+
 export type MarkName = 'bold' | 'italic' | 'underline' | 'strike' | 'code';
 
 export function toggleMark(mark: MarkName) {
@@ -57,6 +59,14 @@ export function toggleMark(mark: MarkName) {
     strike: (ed) => ed.chain().focus().toggleStrike().run(),
     code: (ed) => ed.chain().focus().toggleMark('code').run(),
   };
+  // Titles and subheadings of a layout are bold as a whole: B switches that weight, not marks inside it.
+  if (mark === 'bold' && !useStore.getState().editingId) {
+    const texts = selectedTexts();
+    if (texts.length && texts.every(isBoldBox)) {
+      useStore.getState().updateElements(texts.map((t) => t.id), (d) => { const t = d as TextElement; t.style.fontWeight = 400; t.doc = transformDoc(t.doc as any, (ed) => ed.chain().unsetMark('bold').run()); });
+      return;
+    }
+  }
   // For whole boxes: if every run already has the mark, remove it; otherwise add it everywhere.
   applyEditor(cmd[mark], (doc) => (ed) => {
     if (docAllMarked(doc, mark)) ed.chain().unsetMark(mark).run();
@@ -214,5 +224,5 @@ export function setTextStyle(partial: Partial<TextStyle>) {
 export function markActive(mark: MarkName, el: TextElement | undefined, editing: boolean): boolean {
   const ed = getActiveEditor();
   if (editing && ed) return ed.isActive(mark);
-  return !!el && docAllMarked(el.doc, mark);
+  return !!el && ((mark === 'bold' && el.type === 'text' && isBoldBox(el)) || docAllMarked(el.doc, mark));
 }

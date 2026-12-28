@@ -11,13 +11,13 @@ import { ASSETS, SAMPLES, autoSlide, deckOf, legacySlide } from './content';
 // Renders every sample twice (auto layout, v1.3.1 defaults) with the app's own SlideView, one 1280×720 slide below the other.
 await Promise.all(['400 20px NanumSquare', '700 20px NanumSquare', '800 20px NanumSquare'].map((f) => document.fonts.load(f, '가A')));
 await document.fonts.ready;
-const measure = createDomMeasurer();
-const ctx = { measure, assets: ASSETS };
+const measurer = createDomMeasurer();
+const ctx = { measure: measurer.forFont(), assets: ASSETS };
 const auto = applyLayout(deckOf(SAMPLES.map(autoSlide)), ctx);
 const stable = applyLayout(auto, ctx) === auto; // laying out a finished deck again must change nothing
 const issues = Object.fromEntries(auto.slides.map((s) => [s.id, layoutSlide(s, ctx).issues]));
 const legacy = SAMPLES.map(legacySlide);
-measure.dispose();
+measurer.dispose();
 useStore.setState({ deck: deckOf([...auto.slides, ...legacy]), assets: ASSETS });
 
 const n = SAMPLES.length;

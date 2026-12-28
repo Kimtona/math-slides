@@ -1,12 +1,15 @@
 import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
-import type { Asset, Deck, ID, Slide, SlideElement, TableElement } from '../model/types';
-import { initialDeck, isTemplatePlaceholder, newContentSlide, newTitleSlide, uid } from '../model/defaults';
+import type { Asset, Deck, ID, LayoutId, Slide, SlideElement, TableElement, TextElement } from '../model/types';
+import { emptyDoc, isTemplatePlaceholder, newText, uid } from '../model/defaults';
+import { newLayoutSlide, newLayoutThanksSlide, newLayoutTitleSlide, newLayoutTocSlide, newPresentation } from '../model/layout/slides';
+import { applyPreset, freeElement, slotFor } from '../model/layout/remap';
+import { isSlotted } from '../model/layout/presets';
+import { forgetLayoutInfo, layoutDeck } from './layout';
 import { plainText } from '../editor/docUtils';
 import type { Guide } from '../model/geometry';
 import { isDocEmpty, trimTrailingEmpty } from '../editor/docUtils';
 import { isManagedText, plainSlideCopy, reconcileStructure, referencesHaveContent } from '../model/structure';
-import { newThanksSlide, newTocSlide } from '../model/defaults';
 import { flash } from './persistence';
 import type { Citation } from '../model/types';
 
@@ -46,6 +49,8 @@ export interface AppState {
   guides: Guide[];
   exportMode: null | 'print' | 'measure';
   presenting: boolean;
+  /** Layout chooser: for the current slide, or for a new one. */
+  layoutPicker: null | 'change' | 'new';
   fileHandle: any | null;
   saveState: 'saved' | 'saving' | 'dirty';
 
@@ -80,6 +85,18 @@ export interface AppState {
   deleteSelection: () => void;
   updateElements: (ids: ID[], fn: (el: Draft<SlideElement>) => void, live?: boolean) => void;
   reorderSelection: (dir: 'forward' | 'backward' | 'front' | 'back') => void;
+
+  // layout
+  /** Puts the slide's content into a layout ('blank' = every element free). One undo step. */
+  setLayout: (preset: LayoutId, slideId?: ID) => void;
+  /** Starts typing in an empty area of the current slide. */
+  fillArea: (area: string, equation?: boolean) => void;
+  /** Takes the selected elements out of the layout / puts them (back) into it. */
+  setFree: (ids: ID[], free: boolean) => void;
+  /** Drops the style the user set by hand, so the design decides again. */
+  resetStyle: (ids: ID[]) => void;
+  /** After fonts finished loading: measure and place again, without an undo step. */
+  relayout: () => void;
 
   // slides
   goToSlide: (id: ID) => void;
@@ -127,7 +144,7 @@ function syncTitle(prev: Deck, next: Deck): Deck {
 }
 
 export const useStore = create<AppState>()((set, get) => {
-  const deck0 = initialDeck();
+  const deck0 = newPresentation();
 
   /** Current slide id that exists in `deck`: unchanged if it survived, else the slide now at its old position (clamped). */
   const validCurrent = (deck: Deck, cur: ID): ID => {
@@ -152,6 +169,10 @@ export const useStore = create<AppState>()((set, get) => {
     return valid === cur ? {} : { currentSlideId: valid, selection: [] };
   };
 
+  /** What every edit goes through: project title, generated slides, then the layout of the slides that changed. */
+  const settle = (deck: Deck, fn: Mutator): Deck =>
+    layoutDeck(deck, reconcileStructure(deck, syncTitle(deck, produce(deck, fn))), get().assets, { frozen: get().cropEditId });
+
   return {
     deck: deck0,
     past: [],
@@ -173,12 +194,13 @@ export const useStore = create<AppState>()((set, get) => {
     guides: [],
     exportMode: null,
     presenting: false,
+    layoutPicker: null,
     fileHandle: null,
     saveState: 'saved',
 
     commit: (fn) => {
       const { deck, past, gestureBase } = get();
-      const next = reconcileStructure(deck, syncTitle(deck, produce(deck, fn)));
+      const next = settle(deck, fn);
       if (next === deck) return;
       const cur = keepCurrentValid(next);
       if (gestureBase) set({ deck: next, ...cur });
@@ -186,7 +208,7 @@ export const useStore = create<AppState>()((set, get) => {
     },
     live: (fn) => {
       const { deck } = get();
-      const next = reconcileStructure(deck, syncTitle(deck, produce(deck, fn)));
+      const next = settle(deck, fn);
       if (next !== deck) set({ deck: next, ...keepCurrentValid(next) });
     },
     beginGesture: () => {
@@ -213,9 +235,10 @@ export const useStore = create<AppState>()((set, get) => {
       if (!future.length) return;
       set(fixup(future[0], { past: [...past, deck], future: future.slice(1) }));
     },
-    loadDeck: (deck, assets) => {
+    loadDeck: (loaded, assets) => {
+      const deck = layoutDeck(null, loaded, assets, { all: true }); // decks without layouts pass through as the same object
       set({
-        deck, assets, past: [], future: [], gestureBase: null, selection: [], editingId: null, editCell: null, activeCell: null, cellRange: null, mathEdit: null, mathLeafSel: null, cropEditId: null,
+        deck, assets, past: [], future: [], gestureBase: null, selection: [], editingId: null, editCell: null, activeCell: null, cellRange: null, mathEdit: null, mathLeafSel: null, cropEditId: null, layoutPicker: null,
         editingIsNew: false, editCaret: null, guides: [], focusArea: 'canvas', presenting: false,
         currentSlideId: deck.slides[0].id,
       });
@@ -312,6 +335,10 @@ export const useStore = create<AppState>()((set, get) => {
     exitCrop: () => {
       if (!get().cropEditId) return;
       set({ cropEditId: null });
+      // The picture kept its place while it was re-framed; now its layout fits it in again (same undo step).
+      const { deck, currentSlideId, assets } = get();
+      const slide = findSlide(deck, currentSlideId);
+      if (slide?.layout) { const next = layoutDeck(deck, deck, assets, { all: true }); if (next !== deck) set({ deck: next }); }
       get().endGesture();
     },
 
@@ -390,13 +417,56 @@ export const useStore = create<AppState>()((set, get) => {
       });
     },
 
+    setLayout: (preset, slideId) => {
+      if (get().editingId) get().stopEditing();
+      if (get().cropEditId) get().exitCrop();
+      const id = slideId ?? get().currentSlideId;
+      const slide = findSlide(get().deck, id);
+      if (!slide) return;
+      if (slide.kind === 'subtitle' || slide.kind === 'references') { flash('자동으로 만들어지는 슬라이드라 레이아웃을 바꿀 수 없습니다'); return; }
+      get().commit((d) => {
+        const i = d.slides.findIndex((s) => s.id === id);
+        d.slides[i] = applyPreset(slide, preset) as Draft<Slide>;
+      });
+      set({ selection: [] });
+    },
+    fillArea: (area, equation = false) => {
+      const el: TextElement = { ...newText(0, 0, { doc: equation ? { type: 'doc', content: [{ type: 'mathBlock', attrs: { latex: '' } }] } : emptyDoc() }), slot: { area, order: 0 } };
+      get().addElements([el], { edit: true, caret: equation ? 'math' : 'end' });
+      // The first slide's title names the project: link the new box if the linked one is gone.
+      const { deck, currentSlideId } = get();
+      if (area === 'title' && deck.slides[0].id === currentSlideId && deck.slides[0].kind === 'title' && !(deck.titleElementId && findElement(deck, deck.titleElementId)))
+        get().live((d) => { d.titleElementId = el.id; });
+    },
+    setFree: (ids, free) => {
+      if (get().editingId) get().stopEditing();
+      if (get().cropEditId) get().exitCrop();
+      const { currentSlideId } = get();
+      get().commit((d) => {
+        const s = findSlide(d as Deck, currentSlideId)!;
+        for (const id of ids) {
+          const i = s.elements.findIndex((e) => e.id === id);
+          if (i < 0) continue;
+          if (free) s.elements[i] = freeElement(s.elements[i]);
+          else if (!isSlotted(s, s.elements[i])) { const slot = slotFor(s, s.elements[i]); if (slot) s.elements[i].slot = slot; }
+        }
+      });
+    },
+    resetStyle: (ids) => get().updateElements(ids, (e) => { delete (e as { styleOverrides?: unknown }).styleOverrides; }),
+    relayout: () => {
+      forgetLayoutInfo();
+      const { deck, assets, cropEditId } = get();
+      const next = layoutDeck(deck, deck, assets, { all: true, frozen: cropEditId });
+      if (next !== deck) set({ deck: next });
+    },
+
     goToSlide: (id) => {
       if (get().editingId) get().stopEditing();
       if (get().cropEditId) get().exitCrop();
       set({ currentSlideId: id, selection: [] });
     },
     addSlide: (afterId, slide) => {
-      const s = slide ?? newContentSlide(); // every slide added after the first starts as a Content Slide
+      const s = slide ?? newLayoutSlide(); // every slide added after the first starts with the content layout
       const after = afterId ?? get().currentSlideId;
       if (get().editingId) get().stopEditing();
       if (get().cropEditId) get().exitCrop();
@@ -425,7 +495,7 @@ export const useStore = create<AppState>()((set, get) => {
       }
       if (deck.slides.length <= 1) {
         // Never leave the deck empty: replace the last slide with a blank one.
-        const { slide: s, titleId } = newTitleSlide(deck.title); // the deck's (new) first slide is a Title Slide
+        const { slide: s, titleId } = newLayoutTitleSlide(deck.title); // the deck's (new) first slide is a Title Slide
         get().commit((d) => { d.slides = [s as any]; d.titleElementId = titleId; });
         set({ currentSlideId: s.id, selection: [] });
         return;
@@ -443,16 +513,16 @@ export const useStore = create<AppState>()((set, get) => {
       });
     },
 
-    // An additional Title Slide: the canonical template (newTitleSlide), inserted right after `afterId` / the current slide.
-    addTitleSlide: (afterId) => get().addSlide(afterId, newTitleSlide().slide),
+    // An additional Title Slide: the title layout with empty areas, inserted right after `afterId` / the current slide.
+    addTitleSlide: (afterId) => get().addSlide(afterId, newLayoutTitleSlide().slide),
     addTocSlide: () => {
       const existing = get().deck.slides.find((x) => x.kind === 'toc');
       if (existing) { get().goToSlide(existing.id); return; }
-      get().addSlide(undefined, newTocSlide());
+      get().addSlide(undefined, newLayoutTocSlide());
     },
     addThanksSlide: () => {
       if (get().editingId) get().stopEditing();
-      const s = newThanksSlide();
+      const s = newLayoutThanksSlide();
       get().commit((d) => { d.slides.push(s as any); });
       set({ currentSlideId: s.id, selection: [] });
     },

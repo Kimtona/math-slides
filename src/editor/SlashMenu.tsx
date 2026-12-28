@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/core';
 import { insertMath } from './mathNodes';
 import { insertTable, pickImages } from '../canvas/insert';
 import { convertToDivider, inEmptyTopLevelParagraph } from './divider';
+import type { LayoutId } from '../model/types';
+import { LAYOUT_PRESETS } from '../model/layout/presets';
+import { useStore } from '../store/store';
 import { convertToAcademicBlock, convertToCallout, convertToCodeBlock, convertToTodo } from './extensions';
 
 interface Item {
@@ -15,6 +18,8 @@ interface Item {
   lineStart?: boolean;
   /** Hidden inside this node type (no nested callouts / blocks). */
   hideIn?: string;
+  /** Changes the slide's layout; listed after the content commands, so /image and /equation still insert content. */
+  layout?: boolean;
   run: (editor: Editor, range: { from: number; to: number }) => void;
 }
 
@@ -49,11 +54,28 @@ const ITEMS: Item[] = [
     run: (ed, r) => ed.chain().focus().deleteRange(r).toggleOrderedList().run() },
 ];
 
+/** Layout commands act on the current slide (its content moves along); /toc and /finish open the existing special slides. */
+const layoutItem = (id: LayoutId, icon: string, name: string, ...keys: string[]): Item => ({
+  title: LAYOUT_PRESETS[id].label, hint: `/${name}`, icon, keys: [name, ...keys], lineStart: true, layout: true,
+  run: (ed, r) => {
+    ed.chain().focus().deleteRange(r).run();
+    const st = useStore.getState();
+    st.stopEditing();
+    if (id === 'toc') st.addTocSlide(); else if (id === 'finish') st.addThanksSlide(); else st.setLayout(id);
+  },
+});
+const LAYOUT_ITEMS: Item[] = [
+  layoutItem('title', 'T', 'title', 'cover'), layoutItem('title-left', 'T', 'title-left'), layoutItem('toc', '1.', 'toc', 'contents'), layoutItem('section', '§', 'section'),
+  layoutItem('content', '≡', 'content'), layoutItem('two-column', '◫', 'two-column', 'column'), layoutItem('three-column', '⫴', 'three-column'), layoutItem('two-row', '⊟', 'two-row', 'row'),
+  layoutItem('image-left', '◧', 'image-left'), layoutItem('image-right', '◨', 'image-right'), layoutItem('figure', '⬓', 'figure'), layoutItem('equation', '∑', 'equation-slide'),
+  layoutItem('compare', '⇄', 'compare'), layoutItem('result', '▦', 'result'), layoutItem('takeaway', '★', 'takeaway'), layoutItem('finish', '■', 'finish', 'thanks'), layoutItem('blank', '□', 'blank'),
+];
+
 function filter(q: string, lineStart: boolean, inside: string[] = []) {
   const s = q.toLowerCase();
   const rank = (it: Item) => (it.keys.includes(s) ? 0 : it.keys.some((k) => k.startsWith(s)) ? 1 : 2);
-  return ITEMS.filter((it) => (!it.lineStart || lineStart) && !(it.hideIn && inside.includes(it.hideIn)) && (!s || it.keys.some((k) => k.startsWith(s)) || it.title.toLowerCase().includes(s)))
-    .sort((a, b) => rank(a) - rank(b));
+  return [...ITEMS, ...LAYOUT_ITEMS].filter((it) => !(it.layout && inside.includes('nested'))).filter((it) => (!it.lineStart || lineStart) && !(it.hideIn && inside.includes(it.hideIn)) && (!s || it.keys.some((k) => k.startsWith(s)) || it.title.toLowerCase().includes(s)))
+    .sort((a, b) => Number(!!a.layout) - Number(!!b.layout) || rank(a) - rank(b));
 }
 
 /** Longest the menu grows before its command list scrolls; it also never exceeds the room on its side of the caret. */
@@ -77,7 +99,7 @@ export function SlashMenu({ editor, keyRef }: { editor: Editor; keyRef: { curren
       if (!sel.empty || !sel.$from.parent.isTextblock || sel.$from.parent.type.spec.code) return setMenu(null);
       const $from = sel.$from;
       const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 40), $from.parentOffset, undefined, '￼');
-      const m = /(?:^|\s)\/([a-zA-Z]*)$/.exec(before);
+      const m = /(?:^|\s)\/([a-zA-Z][a-zA-Z-]*|)$/.exec(before);
       if (!m) {
         dismissedAt.current = null;
         return setMenu(null);
@@ -119,7 +141,7 @@ export function SlashMenu({ editor, keyRef }: { editor: Editor; keyRef: { curren
   useLayoutEffect(() => {
     if (!keyNav.current) return;
     keyNav.current = false;
-    const box = list.current, el = box?.children[Math.min(index, items.length - 1)] as HTMLElement | undefined;
+    const box = list.current, el = box?.querySelectorAll<HTMLElement>('.slash-item')[Math.min(index, items.length - 1)];
     if (!box || !el) return;
     if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop;
     else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight;
@@ -137,12 +159,15 @@ export function SlashMenu({ editor, keyRef }: { editor: Editor; keyRef: { curren
       <div className="slash-title">Commands</div>
       <div className="slash-list" ref={list}>
       {items.map((it, i) => (
-        <div key={it.title} className={`slash-item ${i === index ? 'active' : ''}`}
+        <Fragment key={(it.layout ? 'layout ' : '') + it.title}>
+        {it.layout && !items[i - 1]?.layout && <div className="slash-title" data-group="layout">슬라이드 레이아웃</div>}
+        <div className={`slash-item ${i === index ? 'active' : ''}`}
           onMouseEnter={() => setIndex(i)}
           onClick={() => { setMenu(null); it.run(editor, { from: menu.from, to: menu.to }); }}>
           <span className="slash-icon">{it.icon}</span>
           <span><div className="slash-name">{it.title}</div><div className="slash-hint">{it.hint}</div></span>
         </div>
+        </Fragment>
       ))}
       </div>
     </div>,

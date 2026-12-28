@@ -5,7 +5,7 @@ import { SLIDE_H, SLIDE_W } from '../model/types';
 import { StaticText } from './StaticText';
 import { TableView } from './TableView';
 import { isDocEmpty } from '../editor/docUtils';
-import { themeLayout, themedTextColor, todoAccent } from '../model/theme';
+import { isSectionSlide, themeLayout, themedTextColor, todoAccent } from '../model/theme';
 import { EMOJI_GLYPH_SCALE, shapeTextInset, shapeTextStyle } from '../model/defaults';
 import { fontStack, slideFontVars } from '../model/fonts';
 import { imageRadius } from '../model/imageCrop';
@@ -187,7 +187,7 @@ export function footerParts(slide: Slide, registry: Record<string, Citation> | u
 /** Footer text color: gray, or the readable foreground on a full-theme section-divider slide. */
 export function useFooterStyles(slide: Slide) {
   const themeColor = useStore((s) => s.deck.themeColor);
-  const fg = slide.kind === 'subtitle' ? themeLayout({ themeColor }, slide)?.fg : undefined;
+  const fg = isSectionSlide(slide) ? themeLayout({ themeColor }, slide)?.fg : undefined;
   return fg ? { num: { ...footerNumberStyle, color: fg }, ref: { ...footerRefStyle, color: fg } } : { num: footerNumberStyle, ref: footerRefStyle };
 }
 

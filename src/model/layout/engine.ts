@@ -2,7 +2,7 @@ import type { Asset, Box, Deck, ID, ImageElement, PMNode, Slide, SlideElement, T
 import { SLIDE_H, SLIDE_W } from '../types';
 import { compactDesign, DEFAULT_DESIGN, type DesignTokens, type RoleStyle, type TextRoleId } from '../design';
 import { scaleCols } from '../table';
-import { LAYOUT_PRESETS, type AreaSpec, type LayoutNode, type SplitSpec } from './presets';
+import { isSlotted, layoutRoot, type AreaSpec, type LayoutNode, type SplitSpec } from './presets';
 
 /**
  * Slot-based Auto Layout. Pure: no DOM, no store. It writes ordinary geometry and text sizes (x/y/w/h, style, cols) into the
@@ -35,10 +35,9 @@ export interface LayoutResult { slide: Slide; areas: Record<string, Box>; issues
 interface Block { id: ID; members: SlideElement[]; order: number; sizing: 'content' | 'aspect' }
 
 const isEquation = (doc: PMNode) => !!doc.content?.length && doc.content.every((n) => n.type === 'mathBlock');
-const canSlot = (el: SlideElement) => el.type === 'text' || el.type === 'image' || el.type === 'table';
 
 export function layoutSlide(slide: Slide, ctx: LayoutContext): LayoutResult {
-  const root = slide.layout && LAYOUT_PRESETS[slide.layout.preset]?.root;
+  const root = layoutRoot(slide);
   if (!slide.layout || !root) return { slide, areas: {}, issues: [] };
   const base = ctx.tokens ?? DEFAULT_DESIGN;
   const t = slide.layout.density === 'compact' ? compactDesign(base) : base;
@@ -59,7 +58,7 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
   const placed = new Map<ID, SlideElement>();
 
   const blocksOf = (name: string): Block[] => slide.elements
-    .filter((e) => e.slot?.area === name && canSlot(e))
+    .filter((e) => e.slot?.area === name && isSlotted(slide, e))
     .map((e): Block => ({ id: e.id, members: [e], order: e.slot!.order, sizing: e.type === 'image' ? 'aspect' : 'content' }))
     .sort((a, b) => a.order - b.order);
 
@@ -85,7 +84,8 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
     let last!: { el: TextElement; m: Measured };
     for (const s of steps) {
       const c = styled(el, spec, s);
-      last = { el: c, m: ctx.measure.text(c, w) };
+      const m = ctx.measure.text(c, w);
+      last = { el: c, m: { ...m, h: Math.max(m.h, Math.round(c.style.fontSize * c.style.lineHeight)) } };
       const lines = Math.round(last.m.h / (c.style.fontSize * c.style.lineHeight));
       if (!last.m.tooWide && lines <= maxLines) break;
     }
@@ -93,9 +93,9 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
   };
 
   const tableAt = (el: TableElement, w: number, size: number): TableElement =>
-    ({ ...el, w, cols: el.w === w ? el.cols : scaleCols(el.cols, w), textStyle: { ...el.textStyle, fontSize: size, lineHeight: t.table.lineHeight, color: t.table.color } });
+    ({ ...el, w, cols: el.w === w ? el.cols : scaleCols(el.cols, w), textStyle: { ...el.textStyle, ...without({ fontSize: size, lineHeight: t.table.lineHeight, color: t.table.color }, el.styleOverrides) } });
 
-  const captionH = (el: SlideElement, w: number) => (el.caption?.trim() ? t.caption.gap + ctx.measure.caption(el.caption, w, t) : 0);
+  const captionH = (el: SlideElement, w: number) => (el.caption !== undefined ? t.caption.gap + ctx.measure.caption(el.caption || ' ', w, t) : 0);
 
   /** Heights of an area's content-sized blocks at width `w`. */
   const contentAt = (spec: AreaSpec, blocks: Block[], w: number) => blocks.map((b) => {
@@ -113,12 +113,13 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
 
   // ---------- natural height (for 'auto' parts) ----------
 
-  const isEmpty = (n: LayoutNode): boolean => (n.kind === 'area' ? !blocksOf(n.name).length : n.children.every(isEmpty));
+  const isEmpty = (n: LayoutNode): boolean => (n.kind === 'area' ? !n.reserve && !blocksOf(n.name).length : n.children.every(isEmpty));
 
   const natural = (n: LayoutNode, w: number): number => {
     if (isEmpty(n)) return 0;
     if (n.kind === 'area') {
       const bs = blocksOf(n.name);
+      if (!bs.length) return Math.round(t.text[n.text].size * t.text[n.text].lineHeight);
       return contentAt(n, bs, w).reduce((s, c, i) => s + c.cap + (bs[i].sizing === 'aspect' ? imageAt(c.el as ImageElement, w, Infinity).h : c.h), 0) + gaps(bs.length);
     }
     if (n.kind === 'columns') return Math.max(...widths(n, w).map((cw, i) => natural(n.children[i], cw)));
@@ -127,8 +128,10 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
   };
 
   const imageAt = (el: ImageElement, w: number, h: number) => {
-    const ratio = el.w / el.h || 1;
     const a = ctx.assets?.[el.assetId];
+    // The exact ratio of the picture, not the rounded box (that would drift a little with every new layout); a picture the user stretched keeps its shape.
+    const natural = a ? (a.width * (el.crop?.w ?? 1)) / (a.height * (el.crop?.h ?? 1)) : 0;
+    const own = el.w / el.h || 1, ratio = natural && Math.abs(own / natural - 1) < 0.02 ? natural : own;
     const maxW = a ? a.width * (el.crop?.w ?? 1) * t.image.maxUpscale : Infinity; // small pictures are not blown up until they blur
     const iw = Math.min(w, h * ratio, maxW);
     return { w: Math.round(iw), h: Math.round(iw / ratio) };
@@ -189,7 +192,7 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
     parts.forEach((p, i) => {
       const { w, h } = sizes[i], x = Math.round(box.x + (box.w - w) / 2);
       const el = { ...p.el, x, y: Math.round(y), w, h } as SlideElement;
-      if (el.caption?.trim()) el.captionFrame = { dx: box.x - x, w: box.w }; else delete el.captionFrame;
+      if (el.caption !== undefined) el.captionFrame = { dx: box.x - x, w: box.w }; else delete el.captionFrame;
       if (!ctx.frozen?.has(el.id)) placed.set(el.id, el);
       y += h + p.cap + t.space.block;
     });
@@ -208,6 +211,8 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
   });
   return { slide: changed ? { ...slide, elements } : slide, areas, issues };
 }
+
+const without = <T extends object>(o: T, keys: readonly string[] = []) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) as Partial<T>;
 
 /** The parts the engine may write, in a fixed key order. */
 const sorted = (e: SlideElement) => [e.x, e.y, e.w, e.h, e.captionFrame?.dx, e.captionFrame?.w,

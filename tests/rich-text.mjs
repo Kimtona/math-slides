@@ -178,6 +178,8 @@ try {
     console.log('Isolated Electron profile ready for manual validation. Press Ctrl-C to close.');
     await new Promise(r => process.once('SIGINT', r));
   } else {
+  // The formatting checks work on freely placed template boxes: a deck from before slide layouts (layout-ui.mjs covers the new ones).
+  await evaluate('store.getState().loadDeck(defaults.initialDeck(), {})'); await pause(300);
   await evaluate(`store.getState().updateElements([store.getState().deck.titleElementId], e => {e.style.fontSize=30; e.style.align='left'; e.y=150}); store.getState().startEditing(store.getState().deck.titleElementId, 'all')`);
   await until(() => evaluate('!!active()'), 'Text editor not active');
   await send('Input.insertText', { text: 'Policy Gradient improves the objective. Use torch.nn.Module here.' });
@@ -273,7 +275,7 @@ try {
   // Add an unhighlighted code run to exercise its default background separately.
   await evaluate(`const el=defaults.newText(96,440,{w:1050,doc:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Run '},{type:'text',text:'python train.py',marks:[{type:'code'}]},{type:'text',text:' to train the model.'}]}]}}); store.getState().addElements([el])`);
   // Heading shortcuts are actual typed input in the normal content template.
-  await click('.add-slide');
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause();
   assert.equal(await evaluate('store.getState().deck.slides[1].elements.length'), 2);
   await evaluate(`store.getState().startEditing(store.getState().deck.slides[1].elements[1].id,'all')`);
   await until(() => evaluate('!!active()'), 'Content text editor');
@@ -359,7 +361,7 @@ try {
       visible: ar.top >= lr.top - 1 && ar.bottom <= lr.bottom + 1, inViewport: mr.top >= 0 && mr.bottom <= innerHeight, menuH: mr.height, pageScroll: [document.scrollingElement.scrollTop, document.querySelector('.stage, .canvas-area, main')?.scrollTop ?? 0] }; })()`);
   await until(menuInfo, 'slash menu open');
   let mi = await menuInfo();
-  assert.equal(mi.n, 11, 'all commands listed (incl. /table and Divider)');
+  assert.equal(await evaluate("[...document.querySelector('.slash-list').children].findIndex((e) => e.dataset.group === 'layout')"), 11, 'all commands listed (incl. /table and Divider), before the slide layouts');
   assert.ok(mi.menuH <= 340 + 1, 'menu height bounded');
   assert.ok(mi.scrollable, 'list scrolls when it exceeds the maximum height'); assert.equal(mi.overflowX, 'hidden'); assert.ok(mi.inViewport, 'menu inside the viewport');
   assert.equal(mi.active, 'Block equation');
@@ -370,7 +372,7 @@ try {
   for (let i = 0; i < 10; i++) { await key('ArrowUp'); await pause(60); mi = await menuInfo(); assert.ok(mi.visible, 'active item visible going up: ' + mi.active); }
   assert.equal(mi.active, 'Block equation'); assert.equal(mi.scrollTop, 0, 'scrolled back to the top');
   await key('ArrowUp'); await pause(60); mi = await menuInfo(); // wraps to the last command
-  assert.equal(mi.active, 'Numbered list'); assert.ok(mi.visible, 'wrap-around keeps the last item visible');
+  assert.equal(mi.active, '빈 슬라이드'); assert.ok(mi.visible, 'wrap-around keeps the last item visible');
   // Wheel over the list scrolls the list and keeps the menu open.
   await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp'); await pause(60);
   const lr = await evaluate(`(() => { const r = document.querySelector('.slash-list').getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`);
@@ -637,7 +639,7 @@ try {
   }
   console.log('PASS academic block (/block, types and color families, title, rich body, math, exit, undo/redo, static/thumbnail)');
   // /image + image captions, on a slide of their own.
-  await evaluate('store.getState().addSlide()'); await pause();
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause();
   await evaluate(`window.__fileInputs = []; HTMLInputElement.prototype.click = function () { if (this.type === 'file') window.__fileInputs.push(this); };
     window.__supply = async (i, name) => { const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#4a90d9"/></svg>'; const dt = new DataTransfer(); dt.items.add(new File([svg], name + '.svg', {type: 'image/svg+xml'})); Object.defineProperty(window.__fileInputs[i], 'files', {value: dt.files}); await window.__fileInputs[i].onchange(); };`);
   const slideId = await evaluate('store.getState().currentSlideId');
@@ -658,7 +660,7 @@ try {
     await evaluate(`store.getState().addElements([defaults.newText(64, 420, {w: 500})], {edit: true})`);
     await until(() => evaluate('!!active()'), 'Image slash editor');
     await send('Input.insertText', {text: '/image'}); await pause();
-    assert.equal(await evaluate("[...document.querySelectorAll('.slash-item .slash-name')].map(e => e.textContent).join()"), 'Image');
+    assert.equal(await evaluate("[...document.querySelectorAll('.slash-item .slash-name')].map(e => e.textContent).join()"), 'Image,왼쪽 이미지,오른쪽 이미지');
     await key('Enter'); await pause();
     assert.ok(!JSON.stringify(await doc()).includes('/image'), '/image trigger removed');
   };
@@ -792,7 +794,7 @@ try {
   await evaluate('store.getState().undo()'); await pause();
   console.log('PASS Shift alignment-guide preview (show/hide, element-derived, de-duplicated, editor-only, text editing safe, Shift-click placement, drag guides)');
   // Shape text: double-click a shape to edit text that belongs to the shape.
-  await evaluate('store.getState().addSlide()'); await pause();
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause();
   await evaluate(`const A = defaults.newShape('rect', 100, 250, 320, 160); const B = defaults.newShape('ellipse', 600, 250, 240, 160); window.__shapeIds = [A.id, B.id]; store.getState().addElements([A, B]); store.getState().select([])`);
   const [sA, sB] = await evaluate('window.__shapeIds');
   const shapeNow = (id) => evaluate(`store.getState().deck.slides.find(s => s.id === store.getState().currentSlideId).elements.find(e => e.id === '${id}')`);
@@ -1104,7 +1106,7 @@ try {
   };
   const GLOBAL = '프레젠테이션 전체 글꼴', SELECTED = '선택한 텍스트 글꼴';
   assert.equal(await evaluate('store.getState().deck.fontFamily'), undefined, 'new presentations have no font metadata (= NanumSquare)');
-  await evaluate('store.getState().addSlide()'); await pause();
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause();
   const fontSlideId = await evaluate('store.getState().currentSlideId');
   await evaluate(`store.getState().addElements([defaults.newText(64, 300, {w: 760, doc: defaults.textDoc('Alpha beta gamma')})], {edit: true})`);
   await until(() => evaluate('!!active()'), 'Font editor');
@@ -1189,7 +1191,7 @@ try {
   // Block Arrow (두꺼운 화살표): filled shape with two compact geometry-adjustment handles (shaft thickness / head length).
   await evaluate('store.getState().stopEditing(); store.getState().select([])'); await pause();
   const arrowSnapshot = await evaluate('JSON.stringify({deck: store.getState().deck, assets: store.getState().assets, current: store.getState().currentSlideId})');
-  await evaluate('store.getState().addSlide()'); await pause();
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause();
   const arrowSlideId = await evaluate('store.getState().currentSlideId');
   await click('.tb-center button[title="도형"]');
   const shapeMenu = await evaluate("[...document.querySelectorAll('.pop .menu-item')].map((e) => e.textContent)");
@@ -1304,7 +1306,7 @@ try {
   // Instance Background palette + Instance Border (text boxes incl. equations/code, images).
   await evaluate('store.getState().stopEditing(); store.getState().select([])'); await pause();
   const borderSnapshot = await evaluate('JSON.stringify({deck: store.getState().deck, assets: store.getState().assets, current: store.getState().currentSlideId})');
-  await evaluate('store.getState().addSlide()'); await pause();
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause();
   const bSlideId = await evaluate('store.getState().currentSlideId');
   const bAsset = await evaluate('Object.keys(store.getState().assets)[0]');
   await evaluate(`(() => {
@@ -1442,7 +1444,7 @@ try {
   // Full emoji picker for Callouts: quick row + ⋯ → searchable picker; same icon attribute and history path as the quick icons.
   await evaluate('store.getState().stopEditing(); store.getState().select([])'); await pause();
   const emojiSnapshot = await evaluate('JSON.stringify({deck: store.getState().deck, assets: store.getState().assets, current: store.getState().currentSlideId})');
-  await evaluate('store.getState().addSlide()'); await pause();
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause();
   const emSlideId = await evaluate('store.getState().currentSlideId');
   const callout = (t) => ({type: 'callout', attrs: {icon: '💡'}, content: [{type: 'paragraph', content: [{type: 'text', text: t}]}]});
   const emDoc = {type: 'doc', content: ['one', 'two', 'three', 'four'].map(callout)};
@@ -1543,7 +1545,7 @@ try {
   await evaluate(`(() => { const s = JSON.parse(${JSON.stringify(emojiSnapshot)}); store.getState().loadDeck(s.deck, s.assets); store.getState().goToSlide(s.current); })()`); await pause(400);
   console.log('PASS callout emoji picker (quick row + ⋯, full searchable picker, categories, multi-codepoint emoji, undo/redo, keyboard/focus, rendering, duplicate/paste, persistence, PPTX)');
   // Todo block (/todo): semantic node with a checked attribute; node-UI checkbox; presentation-only checked look.
-  await evaluate('store.getState().addSlide()'); await pause();
+  await evaluate('store.getState().addSlide(undefined, defaults.newContentSlide())'); await pause();
   await evaluate(`store.getState().addElements([defaults.newText(64, 300, {w: 760})], {edit: true})`);
   await until(() => evaluate('!!active()'), 'Todo editor');
   const todos = async () => (await doc()).content.filter((n) => n.type === 'todoItem');
@@ -1939,26 +1941,29 @@ try {
   const menuItems = () => evaluate("[...document.querySelectorAll('.menu.context .menu-item')].map(e => e.firstChild.textContent.trim())");
   const clickMenu = (label) => evaluate(`[...document.querySelectorAll('.menu.context .menu-item')].find(e => e.textContent.includes(${JSON.stringify(label)})).click()`).then(() => pause(500));
   await openMenu(0);
-  assert.deepEqual(await menuItems(), ['새 슬라이드', '슬라이드 복제', '제목 슬라이드 추가', '목차 슬라이드 추가', '감사 슬라이드 추가 (맨 끝)', '슬라이드 삭제'], 'context menu order');
+  assert.deepEqual(await menuItems(), ['새 슬라이드', '레이아웃 골라 새 슬라이드…', '레이아웃 변경…', '슬라이드 복제', '제목 슬라이드 추가', '목차 슬라이드 추가', '감사 슬라이드 추가 (맨 끝)', '슬라이드 삭제'], 'context menu order');
   assert.equal(await evaluate("document.querySelector('.menu.context .menu-item:last-child').classList.contains('danger')"), true, 'delete keeps its danger styling');
   const firstId = (await slidesInfo())[0].id;
   await clickMenu('제목 슬라이드 추가');
   let info = await slidesInfo();
   assert.equal(info.length, 2, 'one slide inserted'); assert.equal(info[1].kind, 'title', 'a genuine Title Slide (kind "title")'); assert.equal(info[0].kind, 'title', 'the initial slide uses the same canonical template');
   assert.equal(await evaluate('store.getState().currentSlideId'), info[1].id, 'the new Title Slide is selected');
-  // Same canonical template: identical structure (ids aside) to the initial slide.
-  const shape = (slide) => JSON.stringify({kind: slide.kind, background: slide.background, els: slide.elements.map((e) => ({...e, id: undefined, h: undefined, doc: e.doc.content.map((p) => p.content?.[0]?.text)}))});
-  assert.equal(await evaluate(`(${shape.toString()})(store.getState().deck.slides[1])`), await evaluate(`(${shape.toString()})(store.getState().deck.slides[0])`), 'inserted Title Slide == initial Title Slide template');
+  // Same template: layout and background of the initial slide; its areas are empty (hints only) until something is typed.
+  const template = (i) => evaluate(`(({ layout, background }) => ({ layout, background }))(store.getState().deck.slides[${i}])`);
+  assert.deepEqual(await template(1), await template(0), 'inserted Title Slide uses the template of the initial one');
+  assert.deepEqual(info[1].texts, [], 'no placeholder text in the deck');
+  await evaluate("store.getState().fillArea('title')"); await until(() => evaluate('!!active()'), 'title area editor');
+  await send('Input.insertText', { text: 'Second title' }); await evaluate('store.getState().stopEditing()'); await pause(300);
   // Insertion follows the clicked slide, even when it is not the last one.
-  await evaluate("store.getState().addSlide()"); await pause(300);
+  await evaluate("store.getState().addSlide(undefined, defaults.newContentSlide())"); await pause(300);
   await openMenu(0); await clickMenu('제목 슬라이드 추가'); info = await slidesInfo();
   assert.deepEqual(info.map((x) => x.kind), ['title', 'title', 'title', null], 'inserted immediately after the selected (first) slide');
   assert.equal(await evaluate('store.getState().currentSlideId'), info[1].id);
   // Theme behaves the same as on the initial Title Slide.
   await evaluate("store.getState().commit((d) => { d.themeColor = '#881337'; })"); await pause(300);
   const partsOn = async (i) => { await evaluate(`store.getState().goToSlide(store.getState().deck.slides[${i}].id)`); await pause(250); return evaluate("[...document.querySelectorAll('.slide.editable [data-theme-part]')].map(e => e.dataset.themePart)"); };
-  assert.deepEqual(await partsOn(1), await partsOn(0), 'theme band on the inserted Title Slide = initial one');
-  assert.deepEqual(await partsOn(1), ['Theme Title Band', 'Theme Footer Accent']);
+  assert.deepEqual(await partsOn(2), await partsOn(0), 'theme band on the inserted Title Slide = initial one');
+  assert.deepEqual(await partsOn(2), ['Theme Title Band', 'Theme Footer Accent']);
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.slide.editable .el-text')).color"), 'rgb(255, 255, 255)', 'readable title text on the band');
   // Undo / redo.
   await evaluate('store.getState().undo(); store.getState().undo()'); await pause(300);

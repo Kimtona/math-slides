@@ -88,7 +88,7 @@ try {
   await type('/'); await pause(300);
   const names = await slashNames();
   assert.ok(names.includes('Table') && names.includes('Divider'), 'slash menu offers /table and /divider: ' + names.join());
-  assert.equal(names.length, 11, 'all eleven commands');
+  assert.deepEqual([names.indexOf('Numbered list'), names.indexOf('표지')], [10, 11], 'all eleven commands, then the slide layouts');
   await key('Escape'); await evaluate('store.getState().stopEditing()'); await pause(300);
   await evaluate('store.getState().undo()'); await pause(200);
 

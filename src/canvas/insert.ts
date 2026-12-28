@@ -1,4 +1,4 @@
-import type { Asset, ImageElement, ShapeKind, SlideElement, TextElement } from '../model/types';
+import type { Asset, ImageElement, LayoutSlot, ShapeKind, SlideElement, TextElement } from '../model/types';
 import { SLIDE_H, SLIDE_W } from '../model/types';
 import { newEmoji, newLine, newShape, newText, uid } from '../model/defaults';
 import { currentSlide, useStore } from '../store/store';
@@ -37,8 +37,11 @@ export async function fileToAsset(file: File): Promise<Asset> {
 
 export const isImageFile = (f: File) => IMAGE_TYPES.test(f.type);
 
+/** Slot for new content placed into an area of the slide's layout (absent = placed freely). */
+const inArea = (area: string | undefined, order = 0): { slot?: LayoutSlot } => (area ? { slot: { area, order } } : {});
+
 /** Insert image files. Each image is fit into 70% of the slide (never upscaled past its pixel size / 1). */
-export async function insertImageFiles(files: File[], at?: { x: number; y: number }) {
+export async function insertImageFiles(files: File[], at?: { x: number; y: number }, area?: string) {
   const imgs = files.filter(isImageFile);
   if (!imgs.length) return;
   const els: ImageElement[] = [];
@@ -49,18 +52,18 @@ export async function insertImageFiles(files: File[], at?: { x: number; y: numbe
     const s = Math.min(1, maxW / a.width, maxH / a.height);
     const w = Math.round(a.width * s), h = Math.round(a.height * s);
     const cx = (at?.x ?? SLIDE_W / 2) + k * 24, cy = (at?.y ?? SLIDE_H / 2) + k * 24;
-    els.push({ id: uid(), type: 'image', assetId: a.id, w, h, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2) });
+    els.push({ id: uid(), type: 'image', assetId: a.id, w, h, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), ...inArea(area, k) });
     k++;
   }
   useStore.getState().addElements(els);
 }
 
-export function pickImages() {
+export function pickImages(area?: string) {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
   input.multiple = true;
-  input.onchange = () => insertImageFiles(Array.from(input.files ?? []));
+  input.onchange = () => insertImageFiles(Array.from(input.files ?? []), undefined, area);
   input.click();
 }
 
@@ -102,9 +105,9 @@ export function insertShape(kind: ShapeKind) {
 }
 
 /** A default 3×3 table at the slide center (offset when other tables already sit there); selected, not text-edited. */
-export function insertTable() {
+export function insertTable(area?: string) {
   const taken = currentSlide().elements.filter((e) => e.type === 'table').length;
-  useStore.getState().addElements([newTable(SLIDE_W / 2 + (taken % 6) * 24, SLIDE_H / 2 + (taken % 6) * 24)]);
+  useStore.getState().addElements([{ ...newTable(SLIDE_W / 2 + (taken % 6) * 24, SLIDE_H / 2 + (taken % 6) * 24), ...inArea(area) }]);
 }
 
 /** Lines and arrows run left → right; `down` makes a top → bottom arrow with the same line data. */
@@ -154,6 +157,7 @@ function pasteClip(clip: Clip) {
     const c = structuredClone(e) as SlideElement;
     c.id = uid();
     if (c.type === 'text') delete c.role; // a pasted TOC / Sub-title box is an ordinary text box
+    delete c.slot; delete c.captionFrame; // copies are placed freely, the layout keeps the original
     c.x += off; c.y += off;
     if (c.type === 'line') { c.x1 += off; c.y1 += off; c.x2 += off; c.y2 += off; }
     return c;
