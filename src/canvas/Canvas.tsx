@@ -7,7 +7,7 @@ import { SLIDE_H, SLIDE_W } from '../model/types';
 import { lineBox } from '../model/defaults';
 import { themedTextColor, todoAccent } from '../model/theme';
 import { boxOf, intersects, lineAxisHint, snap1, snapMove, snapTargets, translate, unionBox, type Guide } from '../model/geometry';
-import { currentSlide, useStore } from '../store/store';
+import { currentSlide, openedBox, useStore } from '../store/store';
 import { TableView } from '../render/TableView';
 import { captionStyle, CitationLabel, ElementBody, elementBoxStyle, elementClass, footerParts, LineSvg, ShapeView, slideNumberText, staticCaption, ThemeDecor, useFooterStyles } from '../render/ElementView';
 import { CAPTION_GAP } from '../model/typography';
@@ -789,7 +789,8 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
 function LayoutMarks({ slide }: { slide: Slide }) {
   const deck = useStore((s) => s.deck);
   const assets = useStore((s) => s.assets);
-  const { hints } = layoutInfo(deck, slide, assets);
+  const opened = useStore(openedBox);
+  const { hints } = layoutInfo(deck, slide, assets, opened);
   const t = tokensOf(deck);
   return (
     <>
@@ -823,7 +824,8 @@ function RatioHandles({ slide, scale }: { slide: Slide; scale: number }) {
   const deck = useStore((s) => s.deck);
   const assets = useStore((s) => s.assets);
   const [active, setActive] = useState<string | null>(null);
-  const { splits } = layoutInfo(deck, slide, assets);
+  const opened = useStore(openedBox);
+  const { splits } = layoutInfo(deck, slide, assets, opened);
   const hit = 18 / scale;
   return (
     <>
@@ -905,7 +907,8 @@ function DropMark({ scale, fileArea }: { scale: number; fileArea: AreaBox | null
 function OverflowMarks({ slide, scale }: { slide: Slide; scale: number }) {
   const deck = useStore((s) => s.deck);
   const assets = useStore((s) => s.assets);
-  const { issues, shapes } = layoutInfo(deck, slide, assets);
+  const opened = useStore(openedBox);
+  const { issues, shapes } = layoutInfo(deck, slide, assets, opened);
   return (
     <>
       {slide.elements.filter((e) => shapes.includes(e.id)).map((e) => (
@@ -931,7 +934,8 @@ function OverflowBar({ slide }: { slide: Slide }) {
   const deck = useStore((s) => s.deck);
   const assets = useStore((s) => s.assets);
   const busy = useStore((s) => !!s.slotDrag || !!s.cropEditId || !!s.linkPick);
-  const { issues, relief } = layoutInfo(deck, slide, assets);
+  const opened = useStore(openedBox);
+  const { issues, relief } = layoutInfo(deck, slide, assets, opened);
   if (busy || !issues.length || (!relief.compact && !relief.split)) return null;
   const st = useStore.getState();
   return (

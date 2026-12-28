@@ -767,7 +767,7 @@ const CharFontSize = Extension.create({
   },
 });
 
-export function makeExtensions(withPlaceholder = true, opts: { toc?: boolean; cell?: boolean } = {}): Extensions {
+export function makeExtensions(withPlaceholder: boolean | string = true, opts: { toc?: boolean; cell?: boolean } = {}): Extensions {
   const exts: Extensions = [
     StarterKit.configure({
       heading: false,
@@ -793,7 +793,7 @@ export function makeExtensions(withPlaceholder = true, opts: { toc?: boolean; ce
     UserLink,
     ...(opts.cell ? [] : [TocSections.configure({ enabled: !!opts.toc })]),
   ];
-  if (withPlaceholder) exts.push(Placeholder.configure({ placeholder: "텍스트 입력, '/' 로 명령 (/math)" }));
+  if (withPlaceholder) exts.push(Placeholder.configure({ placeholder: typeof withPlaceholder === 'string' ? withPlaceholder : "텍스트 입력, '/' 로 명령 (/math)" }));
   return exts;
 }
 

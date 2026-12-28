@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { Slide } from '../model/types';
 import { SLIDE_W } from '../model/types';
-import { useStore } from '../store/store';
+import { openedBox, useStore } from '../store/store';
 import { SlideView } from '../render/ElementView';
 import { Icons } from './controls';
 import { MOD } from './Toolbar';
@@ -23,7 +23,7 @@ const Thumb = memo(function Thumb({ slide, index, total }: { slide: Slide; index
 
 /** Marks a slide whose content does not fit its layout. */
 function OverflowBadge({ slide }: { slide: Slide }) {
-  const over = useStore((s) => !!slide.layout && layoutInfo(s.deck, slide, s.assets).issues.length > 0);
+  const over = useStore((s) => !!slide.layout && layoutInfo(s.deck, slide, s.assets, openedBox(s)).issues.length > 0);
   return over ? <span className="thumb-over" title="내용이 레이아웃 영역을 넘습니다. 슬라이드를 열면 줄이거나 나눌 수 있습니다">!</span> : null;
 }
 

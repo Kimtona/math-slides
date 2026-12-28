@@ -9,12 +9,16 @@ import { setActiveEditor } from './active';
 import { SlashMenu } from './SlashMenu';
 import { handleMathLeafKey, hasArmedMathPick, openMath, runArmedMathPick } from './mathNodes';
 import { insertImageFiles } from '../canvas/insert';
+import { areaLabel } from '../model/layout/hints';
+import { isSlotted } from '../model/layout/presets';
 
 /** In-place rich text editor for the text box being edited. */
 export function TextEditor({ el }: { el: TextElement | ShapeElement }) {
   const role = el.type === 'text' ? el.role : undefined;
   const slashKey = useRef<((e: KeyboardEvent) => boolean) | null>(null);
-  const extensions = useMemo(() => makeExtensions(true, { toc: role === 'toc' }), [role]);
+  // An area of a layout keeps asking for what its hint asked for.
+  const label = useStore((s) => { const slide = s.deck.slides.find((x) => x.id === s.currentSlideId); return slide && el.type === 'text' && isSlotted(slide, el) ? areaLabel(slide, el.slot!.area) : true; });
+  const extensions = useMemo(() => makeExtensions(label, { toc: role === 'toc' }), [role, label]);
 
   const editor = useEditor({
     extensions,

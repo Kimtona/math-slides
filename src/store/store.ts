@@ -173,7 +173,11 @@ function syncTitle(prev: Deck, next: Deck): Deck {
   return produce(next, (d) => { d.title = text; });
 }
 
+/** The box opened just now to be filled (see layoutInfo); null when an existing one is edited. */
+export const openedBox = (s: Pick<AppState, 'editingId' | 'editingIsNew'>): ID | null => (s.editingIsNew ? s.editingId : null);
+
 export const useStore = create<AppState>()((set, get) => {
+  let opening: ID | null = null; // while addElements puts in a box that opens right away
   const deck0 = newPresentation();
 
   /** Current slide id that exists in `deck`: unchanged if it survived, else the slide now at its old position (clamped). */
@@ -201,7 +205,7 @@ export const useStore = create<AppState>()((set, get) => {
 
   /** What every edit goes through: project title, generated slides, then the layout of the slides that changed. */
   const settle = (deck: Deck, fn: Mutator): Deck =>
-    layoutDeck(deck, reconcileStructure(deck, syncTitle(deck, produce(deck, fn))), get().assets, { frozen: get().cropEditId });
+    layoutDeck(deck, reconcileStructure(deck, syncTitle(deck, produce(deck, fn))), get().assets, { frozen: get().cropEditId, opened: opening ?? openedBox(get()) });
 
   /** Marks whose picture, table or row an edit removed stay where they are: say so, and offer to remove them too (in the same undo step). */
   const tellLeftBehind = (before: Deck, after: Deck) => {
@@ -400,9 +404,11 @@ export const useStore = create<AppState>()((set, get) => {
       if (get().editingId) get().stopEditing();
       if (get().cropEditId) get().exitCrop();
       if (opts.edit) get().beginGesture();
+      opening = opts.edit ? els[0]?.id ?? null : null;
       get().commit((d) => {
         findSlide(d as Deck, currentSlideId)!.elements.push(...(els as any));
       });
+      opening = null;
       set({ selection: els.map((e) => e.id), focusArea: 'canvas' });
       if (opts.edit && els[0]?.type === 'text') {
         set({ editingId: els[0].id, editingIsNew: true, editCaret: opts.caret ?? 'end', mathEdit: null, mathLeafSel: null });
@@ -572,7 +578,7 @@ export const useStore = create<AppState>()((set, get) => {
     relayout: () => {
       forgetLayoutInfo();
       const { deck, assets, cropEditId } = get();
-      const next = layoutDeck(deck, deck, assets, { all: true, frozen: cropEditId });
+      const next = layoutDeck(deck, deck, assets, { all: true, frozen: cropEditId, opened: openedBox(get()) });
       if (next !== deck) set({ deck: next });
     },
 

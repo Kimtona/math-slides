@@ -127,6 +127,8 @@ Done: 1 engine and tokens, 2 layouts in the editor, 3 direct manipulation, 4 obj
 - `ElementBase.cropped` (`src/model/anchor.ts`): a linked mark whose place was cropped away. It is not drawn anywhere (dimmed while cropping) and returns when the crop is widened. Set only by a change of the crop, so labels put beside a cropped picture stay. `leftBehind` finds marks whose target an edit removed; the store offers to delete them in the same undo step.
 - `tests/layout-export.mjs` compares editor, thumbnails, presenter, print DOM and PPTX for every layout.
 
+- Starting or ending an edit never moves anything (`tests/layout-editing.mjs`, every text area of every layout). A box just opened in an empty area (`openedBox`) takes no part in the layout until it has content: `openedIn` in `src/store/layout.ts` puts it where the area's hint was, with the hint's words as its placeholder. On centred slides the hints are shifted so that the existing content (or the title alone) stays put. The editor uses `white-space: pre-wrap` like the static text, not ProseMirror's `break-spaces`.
+
 Known limits: tables and single long paragraphs are not split; a two-line title typed while editing re-balances as you type; PowerPoint wraps long body text with its own metrics.
 
 ## Further work candidates (not committed requirements)

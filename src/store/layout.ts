@@ -1,4 +1,4 @@
-import type { Asset, Deck, ID, Slide, SlideElement } from '../model/types';
+import type { Asset, Deck, ID, PMNode, Slide, SlideElement, TextElement } from '../model/types';
 import { layoutSlide, type LayoutContext, type LayoutIssue, type Measurer, type SplitBox } from '../model/layout/engine';
 import { areaHints, type AreaHint } from '../model/layout/hints';
 import type { AreaBox } from '../model/layout/drop';
@@ -12,8 +12,33 @@ import { classicDeckDesign, tokensOf } from '../model/design';
 /** Runs the layout engine for the store. Without a measurer (headless tests, before startup) geometry stays as it is. */
 let measurerFor: ((fontFamily?: string) => Measurer) | null = null;
 /** What the editor draws on a slide with a layout. */
+/** Nothing typed yet (an equation without LaTeX counts as nothing, unlike isDocEmpty). */
+const isBlank = (n: PMNode): boolean => (n.type.startsWith('math') ? !n.attrs?.latex?.trim() : n.type === 'text' ? !n.text?.trim() : (n.content ?? []).every(isBlank));
+
+/**
+ * A text box that was just opened in an empty area and has no content yet takes no part in the layout, so opening (or leaving) it
+ * moves nothing: it lies where the hint of the area was. The first typed content gives it its room. Null for every other box, and
+ * for areas without room of their own ("+ 소제목" above a text), where opening has to make some.
+ */
+function openedIn(slide: Slide, id: ID | null | undefined, ctx: LayoutContext) {
+  const el = id ? slide.elements.find((e) => e.id === id) : undefined;
+  if (el?.type !== 'text' || !isSlotted(slide, el) || !isBlank(el.doc)) return null;
+  const rest = { ...slide, elements: slide.elements.filter((e) => e !== el) }, hint = areaHints(rest, ctx).find((h) => h.area === el.slot!.area);
+  return hint && !hint.compact ? { el, rest, hint } : null;
+}
+
+/** Lays out a slide; `openedId` = the box the user opened just now. */
+function placeSlide(slide: Slide, ctx: LayoutContext, openedId?: ID | null): Slide {
+  const full = layoutSlide(slide, ctx).slide, opened = openedIn(slide, openedId, ctx);
+  if (!opened) return full;
+  const { el, rest, hint: { box } } = opened;
+  const others = new Map(layoutSlide(rest, ctx).slide.elements.map((e) => [e.id, e]));
+  others.set(el.id, { ...full.elements.find((e) => e.id === el.id)!, x: box.x, y: Math.round(box.y), w: box.w } as TextElement);
+  return { ...slide, elements: slide.elements.map((e) => others.get(e.id)!) };
+}
+
 export interface LayoutInfo { issues: LayoutIssue[]; /** Shapes whose text does not fit, even at its smallest size. */ shapes: ID[]; /** Ways out of an overflow. */ relief: { compact?: 'solves' | 'helps'; split?: boolean }; hints: AreaHint[]; areas: AreaBox[]; splits: SplitBox[] }
-let info = new WeakMap<Slide, LayoutInfo & { design: unknown; font: unknown }>();
+let info = new WeakMap<Slide, LayoutInfo & { design: unknown; font: unknown; opened: ID | null }>();
 
 export function setLayoutMeasurer(fn: typeof measurerFor) { measurerFor = fn; forgetLayoutInfo(); }
 export function forgetLayoutInfo() { info = new WeakMap(); }
@@ -51,7 +76,7 @@ function markOverrides(before: Slide | undefined, slide: Slide): Slide {
  * What follows from an edit: content goes to its place in the layout, then linked marks go where their targets went.
  * Same object when nothing changed.
  */
-export function layoutDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; all?: boolean } = {}): Deck {
+export function layoutDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; opened?: ID | null; all?: boolean } = {}): Deck {
   const placed = placeDeck(prev, next, assets, opts);
   return fitDeck(prev, followDeck(prev, placed, opts), opts);
 }
@@ -92,7 +117,7 @@ const rowEdgesFor = (deck: Deck): RowEdges => (t) => measurerFor?.(deck.fontFami
 export const anchorTo = (deck: Deck, mark: SlideElement, target: SlideElement, auto?: boolean) => anchorAt(mark, target.id, frameOf(target, rowEdgesFor(deck)), auto);
 
 /** Lays out the slides an edit touched (all of them when the design or font changed, or with `all`). */
-function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; all?: boolean } = {}): Deck {
+function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; opened?: ID | null; all?: boolean } = {}): Deck {
   if (prev === next && !opts.all) return next;
   if (!hasDesign(next) && !next.slides.some((s) => s.layout)) return next;
   let deck = next.design ? next : { ...next, design: classicDeckDesign() };
@@ -105,7 +130,7 @@ function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opt
     const old = before.get(s.id);
     if (!all && old === s) return s;
     const marked = designSlide(prev === next || !layoutRoot(s) ? s : markOverrides(old, s), deck, prev?.design);
-    const r = ctx && layoutRoot(marked) ? layoutSlide(marked, ctx).slide : marked;
+    const r = ctx && layoutRoot(marked) ? placeSlide(marked, ctx, opts.opened) : marked;
     if (r !== s) changed = true;
     return r;
   });
@@ -134,23 +159,26 @@ export function splitOverflow(deck: Deck, slide: Slide, assets: Record<ID, Asset
 }
 
 /** Overflow, areas and boundaries of a slide, for the editor. Derived, never stored. */
-export function layoutInfo(deck: Deck, slide: Slide, assets: Record<ID, Asset>): LayoutInfo {
+export function layoutInfo(deck: Deck, slide: Slide, assets: Record<ID, Asset>, openedId: ID | null = null): LayoutInfo {
   const ctx = context(deck, assets);
   if (!ctx) return NOTHING;
+  const box = openedIn(slide, openedId, ctx), opened = box?.el.id ?? null;
   const hit = info.get(slide);
-  if (hit && hit.design === deck.design && hit.font === deck.fontFamily) return hit;
+  if (hit && hit.opened === opened && hit.design === deck.design && hit.font === deck.fontFamily) return hit;
   const shapes = slide.elements.filter((e) => hasFit(e) && ctx.measure.shape?.(e) === false).map((e) => e.id);
   if (!layoutRoot(slide)) {
-    const made = { ...NOTHING, shapes, design: deck.design, font: deck.fontFamily };
+    const made = { ...NOTHING, shapes, opened, design: deck.design, font: deck.fontFamily };
     info.set(slide, made);
     return made;
   }
-  const { issues, areas: boxes, splits } = layoutSlide(slide, ctx), hints = areaHints(slide, ctx);
+  const seen = box ? box.rest : slide;
+  const { issues, areas: boxes, splits } = layoutSlide(seen, ctx);
+  const hints = areaHints(seen, ctx).filter((h) => h.area !== box?.hint.area);
   const areas: AreaBox[] = [
     ...hints.map((h) => ({ area: h.area, box: h.box, empty: true, pill: h.compact })),
     ...Object.entries(boxes).filter(([area]) => !hints.some((h) => h.area === area)).map(([area, box]) => ({ area, box, empty: false })),
   ];
-  const made = { design: deck.design, font: deck.fontFamily, issues, shapes, relief: reliefOf(slide, issues, ctx), hints, areas, splits };
+  const made = { design: deck.design, font: deck.fontFamily, opened, issues, shapes, relief: reliefOf(seen, issues, ctx), hints, areas, splits };
   info.set(slide, made);
   return made;
 }
