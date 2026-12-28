@@ -86,14 +86,14 @@ A local 16:9 slide editor, no account needed. App menus are in Korean; slash com
 
 > ⚙️ **Make MathSlides yours.**
 >
-> Customize heading sizes (`#`–`####`), fonts, and other defaults. Apply changes instantly—no restart needed.
+> Set the default text sizes with the ⚙️ button in the toolbar. Fonts, shapes and other defaults live in `config.txt`—no restart needed.
 >
 > `⌘,` → Edit & save → `⌘ + Shift + ,`
 
 <details>
 <summary>🔍 More features</summary>
 
-- 📝 **Text:** `#` `##` `###` `####` make headings in the sizes of the deck's design (64 / 40 / 28 / 24; decks from before 1.4 keep 80 / 50 / 30 / 25); bold, italic, underline, strike, text colors, 6 highlights, inline code, links (`⌘K` or a typed URL), `Tab` / `Shift + Tab` to indent lists, `\| ` for a quote. Font size can also be set per paragraph, word or selection.
+- 📝 **Text:** `#` `##` `###` `####` make headings in the sizes of the deck's design (64 / 40 / 25 / 25, `###` in bold; decks from before 1.4 keep 80 / 50 / 30 / 25); bold, italic, underline, strike, text colors, 6 highlights, inline code, links (`⌘K` or a typed URL), `Tab` / `Shift + Tab` to indent lists, `\| ` for a quote. Font size can also be set per paragraph, word or selection.
 - 🖼 **Images and tables:** drag-and-drop or paste images; crop, corner radius, and an optional caption on images and tables. Code blocks support Plain Text / Python / C / Bash.
 - 🔷 **Shapes:** rectangle, rounded rectangle, ellipse, line, arrow, block arrow (double-click to type in a shape; long text is fitted down to 16 px), plus emoji with 10 quick emojis and a searchable picker.
 - 🧩 **Too much on a slide?** Body text is never shrunk behind your back: choose the compact view, or split the slide. Pictures keep their captions and marks, equations the sentences around them.
@@ -164,7 +164,18 @@ Extra search words: `/equation` `/latex` `/tex` `/note` `/tip` `/warning` `/theo
 
 ## 🔧 Configuration
 
-Press **`⌘,`** to make MathSlides yours: set the font sizes for `#`, `##`, `###` and `####`, pick the default font, and tune the default look of shapes and images.
+The **⚙️ button** (right of 이모지) sets the four default text sizes. They are saved as soon as you press Enter or leave the field, and stay after a restart. **기본값으로 되돌리기** resets them.
+
+| Setting | Default | Used for |
+|---|---|---|
+| 대제목 `#` | 64 px | cover and section titles |
+| 제목 `##` | 40 px | slide titles |
+| 본문 및 소제목 `###` | 25 px | body text, subtitles, tables, text in shapes; `###` in bold |
+| 캡션 | 16 px | captions, sources, slide numbers |
+
+New presentations and content you add from then on use these sizes. Existing content and saved presentations do not change.
+
+Everything is stored in one file, `config.txt`. Edit it to also pick the default font or tune the default look of shapes and images:
 
 1. **`⌘,`** opens `config.txt` in your text editor.
 2. Change a value and save.
@@ -174,11 +185,12 @@ Press **`⌘,`** to make MathSlides yours: set the font sizes for `#`, `##`, `##
 # Font
 font = NanumSquare
 
-# Text sizes: #, ##, ###, ####
-heading-1 = 80
-heading-2 = 50
-heading-3 = 30
+# Text sizes: #, ##, ###, body text (####), captions
+heading-1 = 64
+heading-2 = 40
+heading-3 = 25
 body-size = 25
+caption-size = 16
 
 # Shapes and images
 shape-fill = none
@@ -187,7 +199,7 @@ shape-stroke-width = 1px
 image-radius-preset = 50px
 ```
 
-`font` can be NanumSquare, Pretendard or Noto Serif KR. The sizes above are the built-in ones of decks without a design; a new deck uses its design until you change a size here. Changes apply to new content only, and a mistake in the file is reported while your last working settings stay active.
+`font` can be NanumSquare, Pretendard or Noto Serif KR. A size left at its default follows the open presentation, so slides added to an older deck match it. In a file from before 1.4, unchanged old defaults (80 / 50 / 30) count as today's. Changes apply to new content only, and a mistake in the file is reported while your last working settings stay active.
 
 <sub>Building from source, tests and releases: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).</sub>
 

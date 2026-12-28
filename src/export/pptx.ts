@@ -4,9 +4,9 @@ import type { Asset, Deck, EmojiElement, ImageElement, LineElement, ShapeElement
 import { cellBorders, cellFill, cellPlainText, estimateTableHeight, repairTable, tablePad, type Edge } from '../model/table';
 import { imageRadius, roundRectAdj, sourceRect } from '../model/imageCrop';
 import { captionBox } from '../model/caption';
-import { CAPTION_COLOR, CAPTION_GAP, FOOTER_COLOR, FOOTER_FONT_SIZE, INSTANCE_BORDER_WIDTH, TYPOGRAPHY } from '../model/typography';
+import { CAPTION_COLOR, CAPTION_GAP, FOOTER_COLOR, FOOTER_FONT_SIZE, INSTANCE_BORDER_WIDTH } from '../model/typography';
 import { themeLayout } from '../model/theme';
-import { EMOJI_GLYPH_SCALE, SHAPE_TEXT_PADDING, shapeTextInset, shapeTextStyle } from '../model/defaults';
+import { captionSizeOf, EMOJI_GLYPH_SCALE, SHAPE_TEXT_PADDING, shapeTextInset, shapeTextStyle } from '../model/defaults';
 import { isDocEmpty } from '../editor/docUtils';
 import { tokenColor } from '../editor/codeHighlight';
 import { INLINE_CODE_BACKGROUND, INLINE_CODE_FONT } from '../model/textFormatting';
@@ -568,9 +568,9 @@ function addCaption(s: Slide, el: SlideElement, slideDom: Element, origin: DOMRe
   if (!el.caption?.trim()) return;
   const dom = slideDom.querySelector(`[data-el-id="${el.id}"] .img-caption`);
   const fb = captionBox(el) as { left?: number; width?: number; marginTop?: number };
-  const r = dom ? relRect(dom, origin) : { x: el.x + (fb.left ?? 0), y: el.y + el.h + (fb.marginTop ?? CAPTION_GAP), w: fb.width ?? el.w, h: TYPOGRAPHY.caption * 1.5 };
-  const lh = dom ? parseFloat(getComputedStyle(dom).lineHeight) || TYPOGRAPHY.caption * 1.35 : TYPOGRAPHY.caption * 1.35;
-  const size = dom ? parseFloat(getComputedStyle(dom).fontSize) || TYPOGRAPHY.caption : TYPOGRAPHY.caption;
+  const r = dom ? relRect(dom, origin) : { x: el.x + (fb.left ?? 0), y: el.y + el.h + (fb.marginTop ?? CAPTION_GAP), w: fb.width ?? el.w, h: captionSizeOf(el) * 1.5 };
+  const lh = dom ? parseFloat(getComputedStyle(dom).lineHeight) || captionSizeOf(el) * 1.35 : captionSizeOf(el) * 1.35;
+  const size = dom ? parseFloat(getComputedStyle(dom).fontSize) || captionSizeOf(el) : captionSizeOf(el);
   const lines = el.caption.replace(/\s+$/, '').split('\n');
   const runs: TextProps[] = lines.map((text, i) => ({ text, options: { fontFace: PPT_FONT, fontSize: PT(size), color: hex(CAPTION_COLOR), bold: false, ...(i < lines.length - 1 ? { breakLine: true } : {}) } }));
   s.addText(runs, {
@@ -682,9 +682,10 @@ async function fixXml(blob: Blob, rounded: Map<string, number>): Promise<Blob> {
 
 /** Footer: slide number (bottom-left) and reference (bottom-right, only when non-empty). */
 function addFooter(s: Slide, slideDom: Element, origin: DOMRect) {
+  const shown = slideDom.querySelector('[data-footer-num], [data-footer-ref]'), size = shown ? parseFloat(getComputedStyle(shown).fontSize) || FOOTER_FONT_SIZE : FOOTER_FONT_SIZE;
   const common = {
     margin: 0, valign: 'top' as const, fit: 'none' as const, fontFace: PPT_FONT,
-    fontSize: PT(FOOTER_FONT_SIZE), color: hex(FOOTER_COLOR), lineSpacing: PT(FOOTER_FONT_SIZE * 1.3),
+    fontSize: PT(size), color: hex(FOOTER_COLOR), lineSpacing: PT(size * 1.3),
   };
   const num = slideDom.querySelector('[data-footer-num]');
   if (num) {

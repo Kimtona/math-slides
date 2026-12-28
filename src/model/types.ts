@@ -41,6 +41,8 @@ interface ElementBase {
    * Absent / empty = no caption (older files have none); '' only exists while it is being edited. Never auto-numbered.
    */
   caption?: string;
+  /** px size of a caption outside the layout. Absent = 14 (made before 1.4). */
+  captionSize?: number;
   /** Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it. */
   slot?: LayoutSlot;
   /** Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element. */
@@ -63,13 +65,16 @@ export type LayoutId =
   | 'title' | 'title-left' | 'toc' | 'section' | 'content' | 'two-column' | 'three-column' | 'two-row'
   | 'image-left' | 'image-right' | 'figure' | 'equation' | 'code' | 'compare' | 'result' | 'takeaway' | 'finish' | 'blank';
 
+/** The sizes a user can set (Settings, config.txt), px. `caption` also covers sources and slide numbers. */
+export interface TypeSizes { deckTitle?: number; title?: number; heading?: number; body?: number; caption?: number }
+
 /** Which design tokens a deck uses (see model/design.ts). Stored once, so changing config.txt never restyles a deck. */
 export interface DeckDesign {
-  /** 'academic' = the design of new decks; 'classic' = keeps the look of decks made before layouts existed. */
-  base: 'academic' | 'classic';
+  /** 'standard' = the design of new decks (64/40/25/16); 'academic' = its predecessor with finer steps, for decks saved with it; 'classic' = keeps the look of decks made before layouts existed. */
+  base: 'standard' | 'academic' | 'classic';
   /** px sizes that replace the base's own. */
-  sizes?: { deckTitle?: number; title?: number; heading?: number; body?: number };
-  // The user's choices for the whole presentation (Design popover). Absent = the standard value.
+  sizes?: TypeSizes;
+  // Variations of the whole presentation (no UI). Absent = the standard value.
   /** All text sizes together. */
   scale?: 'small' | 'large';
   /** Slide margins and the gaps between areas. */
@@ -94,6 +99,8 @@ export interface SlideLayout {
   ratios?: Record<string, number[]>;
   /** 'compact' = one step smaller body text and spacing; only ever set by the user. */
   density?: 'normal' | 'compact';
+  /** Sizes from Settings where they differ from the deck's: for slides added after they were changed. */
+  sizes?: TypeSizes;
 }
 
 /**

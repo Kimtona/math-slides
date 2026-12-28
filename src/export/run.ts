@@ -11,6 +11,7 @@ declare global {
       writeFile?: (path: string, text: string) => Promise<{ ok: boolean; error?: string }>;
       readConfig?: () => Promise<{ path: string; text: string | null; error?: string }>;
       openConfig?: (template: string) => Promise<{ ok: boolean; path: string; created: boolean; error?: string }>;
+      writeConfig?: (text: string, expected: string | null) => Promise<{ ok: boolean; error?: string }>;
       onConfigCommand?: (cb: (command: string) => void) => void;
     };
   }

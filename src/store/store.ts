@@ -1,13 +1,12 @@
 import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { Asset, Deck, DeckTheme, ID, LayoutId, Slide, SlideElement, TableElement, TextElement } from '../model/types';
-import { TYPOGRAPHY } from '../model/typography';
-import { emptyDoc, headingSize, isTemplatePlaceholder, newText, uid } from '../model/defaults';
+import { emptyDoc, isTemplatePlaceholder, newText, setDeckSizes, uid } from '../model/defaults';
 import { newLayoutSlide, newLayoutThanksSlide, newLayoutTitleSlide, newLayoutTocSlide, newPresentation } from '../model/layout/slides';
 import { applyPreset, freeElement, slotFor } from '../model/layout/remap';
 import { isSlotted } from '../model/layout/presets';
-import { adoptDesign, hasDesign, headingFor, headingStyle, setHeadingProvider, withTheme } from '../model/deckDesign';
-import { tokensOf } from '../model/design';
+import { adoptDesign, hasDesign, headingFor, headingStyle, setHeadingProvider, sizesOfDeck, withTheme } from '../model/deckDesign';
+import { configuredSizes, tokensOf } from '../model/design';
 import { autoTarget, touches, withNewIds, leftBehind } from '../model/anchor';
 import { placeAt, swapPlaces, type DropTarget } from '../model/layout/drop';
 import { anchorTo, forgetLayoutInfo, layoutDeck, splitOverflow } from './layout';
@@ -688,15 +687,16 @@ export const useStore = create<AppState>()((set, get) => {
   };
 });
 
+setDeckSizes(() => sizesOfDeck(useStore.getState().deck));
+
 // What a line typed with # looks like in the box being edited.
 setHeadingProvider((level) => {
   const { deck, editingId } = useStore.getState(), slide = currentSlide(), el = slide.elements.find((e) => e.id === editingId);
   const tokens = hasDesign(deck) ? tokensOf(deck) : null;
   const look = el ? headingFor(slide, el, level, tokens) : headingStyle(level, tokens);
-  // A size the user put in config.txt after this presentation was made applies to what is typed from now on, like any size set by hand.
-  const own = headingSize(level), usual = [TYPOGRAPHY.h1, TYPOGRAPHY.h2, TYPOGRAPHY.h3, TYPOGRAPHY.body][level - 1];
-  const made = [deck.design?.sizes?.deckTitle, deck.design?.sizes?.title, deck.design?.sizes?.heading, deck.design?.sizes?.body][level - 1];
-  if (tokens && own !== usual && own !== made) { look.fontSize = own; look.heading.own = true; }
+  // A size the user set after this presentation (or slide) was made applies to what is typed from now on, like any size set by hand.
+  const set = configuredSizes()[(['deckTitle', 'title', 'heading', 'body'] as const)[level - 1]];
+  if (tokens && set && set !== look.fontSize) { look.fontSize = set; look.heading.own = true; }
   return look;
 });
 

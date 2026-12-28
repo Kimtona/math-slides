@@ -86,7 +86,7 @@ try {
   await launch();
   // --- toolbar control: immediately right of 도형 ---
   const labels = await evaluate(`[...document.querySelectorAll('.tb-center .pop-wrap, .tb-center > .tbtn')].map((e) => e.textContent.trim())`);
-  assert.deepEqual(labels.slice(-2), ['도형', '이모지'], 'Emoji control directly right of Shape: ' + labels);
+  assert.deepEqual(labels.slice(-3), ['도형', '이모지', ''], 'Emoji control directly right of Shape, then the Settings gear: ' + labels);
   await openTool();
   assert.deepEqual(await toolRow(), [...DEFAULTS, '✎', '⋯'], 'tool row = shared defaults + ✎ + ⋯ (✎ left of ⋯)');
   await evaluate(`document.querySelector('.emoji-menu .tbtn').click()`); await pause(200);

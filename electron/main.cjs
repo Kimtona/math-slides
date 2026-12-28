@@ -149,7 +149,8 @@ ipcMain.handle('fetch-text', async (_event, url) => {
 
 // ---------- user configuration (config.txt in userData) ----------
 // The file is the source of truth for creation defaults; the renderer parses it (src/model/config.ts). The renderer can
-// only read or create this one fixed path — it never supplies a path, and an existing file is never overwritten.
+// only touch this one fixed path — it never supplies a path. Settings writes the file it has just read: if it was changed in
+// between (in a text editor), nothing is written.
 const MAX_CONFIG_BYTES = 256 * 1024;
 const configFile = () => path.join(app.getPath('userData'), 'config.txt');
 ipcMain.handle('config-read', () => {
@@ -177,6 +178,20 @@ ipcMain.handle('config-open', async (_event, template) => {
     return { ok: true, path: p, created };
   } catch (e) {
     return { ok: false, path: p, created, error: String((e && e.message) || e) };
+  }
+});
+ipcMain.handle('config-write', (_event, text, expected) => {
+  try {
+    if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_CONFIG_BYTES) return { ok: false, error: 'invalid content' };
+    let p = configFile(), now = null;
+    try { p = fs.realpathSync(p); now = fs.readFileSync(p, 'utf8'); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } // a linked file stays a link
+    if (now !== expected) return { ok: false, error: 'config.txt was changed in the meantime' };
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    const tmp = `${p}.${process.pid}.tmp`;
+    try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, p); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
   }
 });
 const configCommand = (command) => () => {

@@ -1,7 +1,7 @@
 import { parseHex, presetHex } from './colors';
 import { DEFAULT_FONT, SLIDE_FONTS, isSlideFont, type SlideFont } from './fonts';
 import { DEFAULT_RADIUS_PRESET } from './imageCrop';
-import { TYPOGRAPHY } from './typography';
+import { LEGACY_TYPOGRAPHY, TYPOGRAPHY } from './typography';
 
 /**
  * The user configuration file (`config.txt`): a Ghostty-style `key = value` list of CREATION DEFAULTS.
@@ -16,11 +16,13 @@ import { TYPOGRAPHY } from './typography';
 export interface Config {
   /** Font (a SLIDE_FONTS id) for newly created text. */
   font: SlideFont;
-  /** px on the 1280×720 slide: `#`, `##`, `###` headings and body text (`####`, new text boxes, shape text). */
+  /** px on the 1280×720 slide: `#`, `##`, `###` headings and body text (`####`, new text boxes, tables, shape text). */
   heading1: number;
   heading2: number;
   heading3: number;
   bodySize: number;
+  /** Captions, sources and slide numbers. */
+  captionSize: number;
   /** `null` = no fill. */
   shapeFill: string | null;
   shapeStroke: string;
@@ -39,6 +41,7 @@ export const DEFAULT_CONFIG: Readonly<Config> = {
   heading2: TYPOGRAPHY.h2,
   heading3: TYPOGRAPHY.h3,
   bodySize: TYPOGRAPHY.body,
+  captionSize: TYPOGRAPHY.caption,
   shapeFill: BUILTIN_SHAPE.fill,
   shapeStroke: BUILTIN_SHAPE.stroke,
   shapeStrokeWidth: BUILTIN_SHAPE.strokeWidth,
@@ -48,7 +51,9 @@ export const DEFAULT_CONFIG: Readonly<Config> = {
 export interface ConfigError { line: number; key?: string; message: string }
 export type ParseResult = { ok: true; config: Config } | { ok: false; errors: ConfigError[] };
 
-const FONT_SIZE_RANGE = [6, 300] as const; // the font-size box of the toolbar
+export const FONT_SIZE_RANGE = [6, 300] as const; // the font-size box of the toolbar
+/** Slide numbers and sources stand in the margin below the content: there is no room for more. */
+export const CAPTION_SIZE_RANGE = [6, 40] as const;
 const STROKE_RANGE = [0.5, 50] as const;
 const RADIUS_RANGE = [0, 1000] as const;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -81,6 +86,7 @@ const KEYS: Record<string, Setter> = {
   'heading-2': (c, raw) => { c.heading2 = parseLength(raw, FONT_SIZE_RANGE); },
   'heading-3': (c, raw) => { c.heading3 = parseLength(raw, FONT_SIZE_RANGE); },
   'body-size': (c, raw) => { c.bodySize = parseLength(raw, FONT_SIZE_RANGE); },
+  'caption-size': (c, raw) => { c.captionSize = parseLength(raw, CAPTION_SIZE_RANGE); },
   'shape-fill': (c, raw) => { c.shapeFill = raw.toLowerCase() === 'none' ? null : color(raw); },
   'shape-stroke': (c, raw) => { c.shapeStroke = color(raw); },
   'shape-stroke-width': (c, raw) => { c.shapeStrokeWidth = parseLength(raw, STROKE_RANGE); },
@@ -113,7 +119,47 @@ export function parseConfig(text: string): ParseResult {
     if (!value) return void errors.push({ line, key, message: `${key} has no value` });
     try { set(config, value); } catch (e) { errors.push({ line, key, message: `invalid ${key}: ${String(e)}` }); }
   });
-  return errors.length ? { ok: false, errors } : { ok: true, config };
+  if (errors.length) return { ok: false, errors };
+  // Files from before 1.4 (no caption-size yet) list the built-in sizes of that time. Untouched ones follow the built-in sizes of today.
+  if (!seen.has('caption-size')) for (const [key, was, now] of OLD_SIZES) if (config[key] === was) config[key] = now;
+  return { ok: true, config };
+}
+
+/** A file from before 1.4 that lists sizes of that time which no longer apply as written. */
+export function hasOldSizes(text: string): boolean {
+  const now = parseConfig(text), marked = parseConfig(`${text}\ncaption-size = ${TYPOGRAPHY.caption}`); // with the key, every line counts as written
+  return now.ok && marked.ok && OLD_SIZES.some(([key]) => now.config[key] !== marked.config[key]);
+}
+
+const OLD_SIZES = [['heading1', LEGACY_TYPOGRAPHY.h1, TYPOGRAPHY.h1], ['heading2', LEGACY_TYPOGRAPHY.h2, TYPOGRAPHY.h2], ['heading3', LEGACY_TYPOGRAPHY.h3, TYPOGRAPHY.h3]] as const;
+
+// ---------- editing the file (Settings) ----------
+
+/** The text sizes and their keys in the file. */
+const SIZE_KEYS = { heading1: 'heading-1', heading2: 'heading-2', heading3: 'heading-3', bodySize: 'body-size', captionSize: 'caption-size' } as const;
+export type SizeSettings = Pick<Config, keyof typeof SIZE_KEYS>;
+
+/**
+ * The file with these sizes set. Only the lines of the sizes change; comments, other settings and their order stay. All five sizes
+ * are written out, so the file says what applies. Null when the file has errors: those are for the user to fix, not to write over.
+ */
+export function withSizeSettings(text: string | null, sizes: Partial<SizeSettings> = {}): string | null {
+  const src = text ?? configTemplate(), now = parseConfig(src);
+  if (!now.ok) return null;
+  const eol = src.includes('\r\n') ? '\r\n' : '\n', lines = src.split(/\r\n|\r|\n/);
+  const at = (key: string) => lines.findIndex((l) => l.replace(/^\uFEFF/, '').trim().split('=')[0].trim() === key);
+  let last = -1;
+  for (const [name, key] of Object.entries(SIZE_KEYS) as [keyof SizeSettings, string][]) {
+    const value = sizes[name] ?? now.config[name], i = at(key), line = `${key} = ${value}`;
+    if (i < 0) { last = last < 0 ? lines.length - (lines[lines.length - 1] === '' ? 1 : 0) : last + 1; lines.splice(last, 0, line); }
+    else { if (parseLength(lines[i].slice(lines[i].indexOf('=') + 1).trim(), FONT_SIZE_RANGE) !== value) lines[i] = line; last = i; } // `60pt` stays as written
+  }
+  return lines.join(eol);
+}
+
+/** What a typed size means: a number within the limits of config.txt, or null. */
+export function readSize(raw: string, key: keyof SizeSettings): number | null {
+  try { return /^\s*\d+(\.\d+)?\s*$/.test(raw) ? parseLength(raw.trim(), key === 'captionSize' ? CAPTION_SIZE_RANGE : FONT_SIZE_RANGE) : null; } catch { return null; }
 }
 
 /** One-line description of the first error, for the toast: `Config error on line 5: invalid heading-2: ...`. */
@@ -137,6 +183,7 @@ heading-1 = ${d.heading1}
 heading-2 = ${d.heading2}
 heading-3 = ${d.heading3}
 body-size = ${d.bodySize}
+caption-size = ${d.captionSize}
 
 # ◇ Shapes
 shape-fill = ${d.shapeFill ?? 'none'}

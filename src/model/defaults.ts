@@ -1,10 +1,11 @@
 import { nanoid } from 'nanoid';
-import type { Deck, EmojiElement, LineElement, PMNode, ShapeElement, ShapeKind, Slide, TextElement, TextStyle } from './types';
+import type { TypeSizes, Deck, EmojiElement, LineElement, PMNode, ShapeElement, ShapeKind, Slide, TextElement, TextStyle } from './types';
 import { SLIDE_H, SLIDE_W } from './types';
 import { presetHex } from './colors';
 import { REFERENCES_LAYOUT } from './referencesLayout';
-import { TYPOGRAPHY } from './typography';
+import { LEGACY_TYPOGRAPHY, TYPOGRAPHY } from './typography';
 import { getConfig } from './config';
+import { configuredSizes } from './design';
 import { DEFAULT_FONT } from './fonts';
 import { BLOCK_ARROW_DEFAULTS } from './blockArrow';
 
@@ -30,11 +31,40 @@ export const textDoc = (...paragraphs: string[]): PMNode => ({
  * identical to before and keep following the presentation font.
  */
 const configFont = (): Pick<TextStyle, 'fontFamily'> => (getConfig().font === DEFAULT_FONT ? {} : { fontFamily: getConfig().font });
+
+/** The sizes a presentation is made with: outside its layouts (free texts, # lines, captions) and inside. */
+export interface DeckSizes { free: Required<TypeSizes>; layout: Required<TypeSizes> }
+const same = (z: Required<TypeSizes>): DeckSizes => ({ free: z, layout: z });
+const BUILT_IN = same({ deckTitle: TYPOGRAPHY.h1, title: TYPOGRAPHY.h2, heading: TYPOGRAPHY.h3, body: TYPOGRAPHY.body, caption: TYPOGRAPHY.caption });
+export const LEGACY_SIZES = same({ deckTitle: LEGACY_TYPOGRAPHY.h1, title: LEGACY_TYPOGRAPHY.h2, heading: LEGACY_TYPOGRAPHY.h3, body: LEGACY_TYPOGRAPHY.body, caption: LEGACY_TYPOGRAPHY.caption });
+let current: () => DeckSizes = () => BUILT_IN;
+/** The store tells which presentation is open: what is added to it matches it, unless the user set a size in Settings. */
+export const setDeckSizes = (fn: () => DeckSizes) => { current = fn; };
+/** Creates something for another presentation than the open one. */
+export function withDeckSizes<T>(sizes: DeckSizes | null, make: () => T): T {
+  const before = current;
+  current = () => sizes ?? BUILT_IN;
+  try { return make(); } finally { current = before; }
+}
+/** Size of anything new: from Settings / config.txt if set there, else what this presentation uses. */
+const sizeOf = (key: keyof TypeSizes): number => configuredSizes()[key] ?? current().free[key];
 /** Size of a Markdown/template level: 1-3 = headings, 4 (and anything else) = body. */
-export const headingSize = (level: number): number => { const c = getConfig(); return level === 1 ? c.heading1 : level === 2 ? c.heading2 : level === 3 ? c.heading3 : c.bodySize; };
+export const headingSize = (level: number): number => sizeOf(level === 1 ? 'deckTitle' : level === 2 ? 'title' : level === 3 ? 'heading' : 'body');
+/** Gives an element an (empty) caption. */
+export function addCaptionTo(el: { caption?: string; captionSize?: number }) {
+  el.caption = '';
+  const size = sizeOf('caption');
+  if (size !== LEGACY_TYPOGRAPHY.caption) el.captionSize = size; else delete el.captionSize;
+}
+export const captionSizeOf = (el: { captionSize?: number }) => el.captionSize ?? LEGACY_TYPOGRAPHY.caption;
+/** Settings that differ from the open presentation, for a slide that is added to it now. */
+export function newSlideSizes(): TypeSizes | undefined {
+  const own = Object.entries(configuredSizes()).filter(([k, v]) => current().layout[k as keyof TypeSizes] !== v);
+  return own.length ? Object.fromEntries(own) : undefined;
+}
 
 export function defaultTextStyle(partial: Partial<TextStyle> = {}): TextStyle {
-  return { fontSize: getConfig().bodySize, color: DEFAULT_TEXT_COLOR, align: 'left', lineHeight: 1.35, fill: null, ...configFont(), ...partial };
+  return { fontSize: headingSize(4), color: DEFAULT_TEXT_COLOR, align: 'left', lineHeight: 1.35, fill: null, ...configFont(), ...partial };
 }
 
 export function newText(x: number, y: number, opts: { w?: number; doc?: PMNode; style?: Partial<TextStyle> } = {}): TextElement {
@@ -54,17 +84,17 @@ export function newText(x: number, y: number, opts: { w?: number; doc?: PMNode; 
 /** Shape text defaults: centered body text; the shape box never grows with it. */
 export const SHAPE_TEXT_PADDING = 12;
 export const shapeTextStyle = (el: Pick<ShapeElement, 'textStyle'>): TextStyle =>
-  el.textStyle ?? { fontSize: TYPOGRAPHY.body, color: DEFAULT_TEXT_COLOR, align: 'center', lineHeight: 1.35, fill: null };
+  el.textStyle ?? { fontSize: LEGACY_TYPOGRAPHY.body, color: DEFAULT_TEXT_COLOR, align: 'center', lineHeight: 1.35, fill: null };
 /** Inset of the text area: padding, plus the inscribed rectangle for ellipses. */
 export const shapeTextInset = (el: Pick<ShapeElement, 'shape' | 'w' | 'h'>) =>
   ({ x: SHAPE_TEXT_PADDING + (el.shape === 'ellipse' ? el.w * 0.146 : 0), y: SHAPE_TEXT_PADDING + (el.shape === 'ellipse' ? el.h * 0.146 : 0) });
 
 export function newShape(shape: ShapeKind, x: number, y: number, w = 240, h = 160): ShapeElement {
   const arrow = shape === 'blockArrow' ? { ...BLOCK_ARROW_DEFAULTS } : {};
-  const c = getConfig();
-  const el: ShapeElement = { id: uid(), type: 'shape', shape, x, y, w, h, fill: c.shapeFill, stroke: c.shapeStroke, strokeWidth: c.shapeStrokeWidth, radius: 16, ...arrow, autoFit: c.bodySize };
+  const c = getConfig(), size = headingSize(4);
+  const el: ShapeElement = { id: uid(), type: 'shape', shape, x, y, w, h, fill: c.shapeFill, stroke: c.shapeStroke, strokeWidth: c.shapeStrokeWidth, radius: 16, ...arrow, autoFit: size };
   // Shape text falls back to built-in body text when a shape has no `textStyle`; store one only if the configuration changes it.
-  if (c.bodySize !== TYPOGRAPHY.body || c.font !== DEFAULT_FONT) el.textStyle = { ...shapeTextStyle({}), fontSize: c.bodySize, ...configFont() };
+  if (size !== LEGACY_TYPOGRAPHY.body || c.font !== DEFAULT_FONT) el.textStyle = { ...shapeTextStyle({}), fontSize: size, ...configFont() };
   return el;
 }
 
@@ -214,9 +244,9 @@ export function newThanksSlide(): Slide {
   return s;
 }
 
-/** A new presentation: one Title Slide. */
+/** What a new presentation was before 1.4 (to recognise an untouched one). */
 export function initialDeck(): Deck {
-  const { slide, titleId } = newTitleSlide();
+  const { slide, titleId } = withDeckSizes(LEGACY_SIZES, () => newTitleSlide());
   return { version: 1, id: uid(), title: DEFAULT_TITLE, slides: [slide], titleElementId: titleId };
 }
 

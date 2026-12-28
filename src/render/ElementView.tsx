@@ -6,13 +6,13 @@ import { StaticText } from './StaticText';
 import { TableView } from './TableView';
 import { isDocEmpty } from '../editor/docUtils';
 import { isSectionSlide, themeLayout, themedTextColor, todoAccent } from '../model/theme';
-import { EMOJI_GLYPH_SCALE, shapeTextInset, shapeTextStyle } from '../model/defaults';
+import { captionSizeOf, EMOJI_GLYPH_SCALE, shapeTextInset, shapeTextStyle } from '../model/defaults';
 import { fontStack, slideFontVars } from '../model/fonts';
 import { imageRadius } from '../model/imageCrop';
 import { blockArrowOutline } from '../model/blockArrow';
 import { displayCitation } from '../citations/format';
 import { captionBox } from '../model/caption';
-import { CAPTION_COLOR, CAPTION_GAP, FOOTER_COLOR, FOOTER_FONT_SIZE, FOOTER_MARGIN_X, FOOTER_MARGIN_Y, FOOTER_NUMBER_RESERVE, INSTANCE_BORDER_WIDTH, TYPOGRAPHY } from '../model/typography';
+import { CAPTION_COLOR, CAPTION_GAP, FOOTER_COLOR, FOOTER_FONT_SIZE, FOOTER_MARGIN_X, FOOTER_MARGIN_Y, FOOTER_NUMBER_RESERVE, INSTANCE_BORDER_WIDTH } from '../model/typography';
 
 export function textBoxStyle(el: TextElement): CSSProperties {
   return {
@@ -100,7 +100,7 @@ export function LineSvg({ el, hit }: { el: LineElement; hit?: boolean }) {
 
 /** The visual content of an element, without positioning. */
 /** Shared by the static caption and the editor's caption input so both lay out identically. */
-export const captionStyle = (el: SlideElement): CSSProperties => ({ marginTop: CAPTION_GAP, fontSize: TYPOGRAPHY.caption, color: CAPTION_COLOR, ...captionBox(el) });
+export const captionStyle = (el: SlideElement): CSSProperties => ({ marginTop: CAPTION_GAP, fontSize: captionSizeOf(el), color: CAPTION_COLOR, ...captionBox(el) });
 
 /** The static caption of any element: hangs below the element box (its geometry stays the element's); empty = none. */
 export const staticCaption = (el: SlideElement) => (el.caption?.trim() ? <div className="img-caption" style={captionStyle(el)}>{el.caption}</div> : null);
@@ -188,8 +188,10 @@ export function footerParts(slide: Slide, registry: Record<string, Citation> | u
 /** Footer text color: gray, or the readable foreground on a full-theme section-divider slide. */
 export function useFooterStyles(slide: Slide) {
   const themeColor = useStore((s) => s.deck.themeColor);
+  const size = useStore((s) => s.deck.design?.sizes?.caption);
   const fg = isSectionSlide(slide) ? themeLayout({ themeColor }, slide)?.fg : undefined;
-  return fg ? { num: { ...footerNumberStyle, color: fg }, ref: { ...footerRefStyle, color: fg } } : { num: footerNumberStyle, ref: footerRefStyle };
+  const own = { ...(size ? { fontSize: size } : {}), ...(fg ? { color: fg } : {}) };
+  return { num: { ...footerNumberStyle, ...own }, ref: { ...footerRefStyle, ...own } };
 }
 
 /** Static footer: slide number bottom-left, reference bottom-right (hidden when empty). */

@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('native', {
   // User configuration file (config.txt in userData): read it, or create-if-missing and open it in the default editor.
   readConfig: () => ipcRenderer.invoke('config-read'),
   openConfig: (template) => ipcRenderer.invoke('config-open', template),
+  // Settings: replaces the file if it still has the `expected` content (null = no file yet).
+  writeConfig: (text, expected) => ipcRenderer.invoke('config-write', text, expected),
   // Menu accelerators (Cmd+, / Cmd+Shift+,) arrive as 'open' | 'reload'.
   onConfigCommand: (cb) => ipcRenderer.on('config-command', (_event, command) => cb(command)),
 });

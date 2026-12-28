@@ -1,6 +1,6 @@
 import type { DesignTokens } from './design';
 import { SLIDE_H, SLIDE_W } from './types';
-import { FOOTER_FONT_SIZE, FOOTER_MARGIN_Y, TYPOGRAPHY } from './typography';
+import { FOOTER_FONT_SIZE, FOOTER_MARGIN_Y, LEGACY_TYPOGRAPHY } from './typography';
 
 /**
  * Deterministic pagination estimation for the generated References slides.
@@ -11,11 +11,11 @@ import { FOOTER_FONT_SIZE, FOOTER_MARGIN_Y, TYPOGRAPHY } from './typography';
  * overflow into the footer). Tune the constants below; nothing else encodes these assumptions.
  */
 export const REFERENCES_LAYOUT = {
-  /** The list box: same geometry the generated list element is created with. */
+  /** The list box of decks without the design: same geometry the generated list element is created with. */
   x: 64,
-  top: 40 + Math.round(TYPOGRAPHY.h2 * 1.35) + 28, // below the title (h2) + gap
+  top: 40 + Math.round(LEGACY_TYPOGRAPHY.h2 * 1.35) + 28, // below the title (h2) + gap
   width: SLIDE_W - 128,
-  fontSize: TYPOGRAPHY.body,
+  fontSize: LEGACY_TYPOGRAPHY.body,
   lineHeight: 1.4,
   /** The list may extend down to just above the slide footer (number / reference line). */
   bottom: SLIDE_H - FOOTER_MARGIN_Y - Math.ceil(FOOTER_FONT_SIZE * 1.3) - 16,

@@ -1,7 +1,6 @@
 import type { PMNode, TableCell, TableElement } from './types';
 import { SLIDE_W } from './types';
-import { DEFAULT_TEXT_COLOR, emptyDoc, uid } from './defaults';
-import { TYPOGRAPHY } from './typography';
+import { DEFAULT_TEXT_COLOR, emptyDoc, uid, headingSize } from './defaults';
 
 /** Pure table operations. Everything here returns new data and never mutates its input, so it works on plain objects and immer drafts alike. */
 
@@ -30,7 +29,7 @@ export const estimateTableHeight = (rows: number, fontSize: number, lineHeight: 
 
 export function newTable(cx: number, cy: number, opts: { rows?: number; cols?: number; w?: number } = {}): TableElement {
   const rows = opts.rows ?? TABLE_DEFAULT_ROWS, cols = opts.cols ?? TABLE_DEFAULT_COLS, w = opts.w ?? TABLE_DEFAULT_WIDTH;
-  const textStyle = { fontSize: TYPOGRAPHY.body, color: DEFAULT_TEXT_COLOR, align: 'left' as const, lineHeight: 1.35, fill: null };
+  const textStyle = { fontSize: headingSize(4), color: DEFAULT_TEXT_COLOR, align: 'left' as const, lineHeight: 1.35, fill: null };
   const h = estimateTableHeight(rows, textStyle.fontSize, textStyle.lineHeight);
   return {
     id: uid(), type: 'table',

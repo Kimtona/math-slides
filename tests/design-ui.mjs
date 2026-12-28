@@ -157,7 +157,7 @@ try {
   await typed('###', '핵심 관찰'); await press('Enter'); await type('성공률이 '); await type('빠르게'); await type(' 오른다'); await press('Enter'); await typed('###', '직접 정한 크기');
   await run(`import('/src/editor/active.ts').then((a) => { const ed = a.getActiveEditor(); return import('/src/editor/extensions.ts').then((x) => x.setSelectionLineSize(ed, 34)); })`);
   await run(`store.getState().stopEditing()`);
-  { const b = el(await deck(), 'b2').doc.content; assert.deepEqual(b[0].attrs, { fontSize: 28, heading: { level: 3, weight: 700, color: '#1F4E8C' } }); assert.equal(b[1].attrs.heading, null, 'Enter goes back to normal text'); assert.deepEqual([b[2].attrs.fontSize, b[2].attrs.heading.own], [34, true]); }
+  { const b = el(await deck(), 'b2').doc.content; assert.deepEqual(b[0].attrs, { fontSize: 25, heading: { level: 3, weight: 700, color: '#1F4E8C' } }); assert.equal(b[1].attrs.heading, null, 'Enter goes back to normal text'); assert.deepEqual([b[2].attrs.fontSize, b[2].attrs.heading.own], [34, true]); }
   // Colors set by hand: a word, and a formula symbol.
   await run(`store.getState().updateElements(['b2'], (e) => { e.doc.content[1].content = [{ type: 'text', text: '성공률이 ' }, { type: 'text', text: '빠르게', marks: [{ type: 'textStyle', attrs: { color: '#D62728', fontFamily: 'Noto Serif KR', fontSize: null } }] }, { type: 'text', text: ' 오른다 ' }]; })`);
   await paste(file('plot', 1200, 800, '#DCE6F5')); const img = (await images())[0].id; await run(`store.getState().updateElements(['${img}'], (e) => { e.caption = '그림 1. 성공률'; })`);
@@ -170,9 +170,9 @@ try {
   assert.equal(part(d0).background, '#EEF3FA'); assert.equal(part(d0).layout.preset, 'section'); await goId('sub-s1'); await shot('30-part'); assert.equal(await evaluate(`document.querySelectorAll('.area-hint').length`), 0);
 
   // --- every choice: the whole presentation, one undo step, back to exactly the same deck ---
-  await goId(two); await noDesignUi(); await shot('31-no-popover'); assert.deepEqual(d0.design, { base: 'academic', spacing: 'tight' });
+  await goId(two); await noDesignUi(); await shot('31-no-popover'); assert.deepEqual(d0.design, { base: 'standard' });
   const free = (dk) => JSON.stringify(dk.slides.find((s) => s.id === 'free'));
-  for (const what of ['scale:small', 'scale:large', 'margins:narrow', 'margins:wide', 'spacing:normal', 'spacing:loose']) {
+  for (const what of ['scale:small', 'scale:large', 'margins:narrow', 'margins:wide', 'spacing:loose']) {
     const n = await past(); await choose(what); const d1 = await deck(); assert.equal(await past(), n + 1, what); assert.equal(d1.design[what.split(':')[0]] ?? 'normal', what.split(':')[1]);
     for (const id of ['t', 'b', 'b2']) assert.notDeepEqual([el(d1, id).x, el(d1, id).style], [el(d0, id).x, el(d0, id).style].map((v, i) => (id === 't' && what.startsWith('spacing') ? null : v)), `${what} ${id}`);
     assert.equal(el(d1, 'a').style.fontSize, 30, 'size set by hand'); assert.equal(el(d1, 'bh').style.color, '#2CA02C', 'color set by hand'); assert.equal(free(d1), free(d0), 'free slides stay');
@@ -193,7 +193,7 @@ try {
   for (const w of ['scale:large', 'margins:wide', 'spacing:loose']) await choose(w); await choose('accent:#0F6B6B'); await goId(pic); await fits('all'); await shot('34-all-changed');
   // PPTX and print read the same values.
   await run(`store.setState({ exportMode: 'print' })`); await pause(400); assert.equal(await evaluate(`getComputedStyle(document.querySelector('#print-root [data-el-id="b2"] p')).color`), 'rgb(15, 107, 107)'); await run(`store.setState({ exportMode: null })`);
-  await settled(); await pause(300); const saved = await deck(); await quit(); await launch(); await until(async () => JSON.stringify(await deck()) === JSON.stringify(saved), 'restart: identical deck once the fonts are there'); await choose('reset'); { const d1 = await deck(); assert.deepEqual(d1.design, { base: 'academic', spacing: 'tight' }); assert.deepEqual(d1.slides.map((s) => s.elements), d0.slides.map((s) => s.elements), 'reset = the approved design again'); }
+  await settled(); await pause(300); const saved = await deck(); await quit(); await launch(); await until(async () => JSON.stringify(await deck()) === JSON.stringify(saved), 'restart: identical deck once the fonts are there'); await choose('reset'); { const d1 = await deck(); assert.deepEqual(d1.design, { base: 'standard' }); assert.deepEqual(d1.slides.map((s) => s.elements), d0.slides.map((s) => s.elements), 'reset = the approved design again'); }
 
   // --- a presentation made before the design: nothing changes until the user asks ---
   await run(`(() => { const b = defaults.initialDeck(), toc = defaults.newTocSlide(); toc.elements[1].doc = { type: 'doc', content: [{ type: 'orderedList', attrs: { start: 1 }, content: [{ type: 'listItem', attrs: { sectionId: 'x' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '배경' }] }] }] }] }; b.slides.push(toc, { ...defaults.newContentSlide(), id: 'c' }); store.getState().loadDeck(b, {}); store.getState().commit((d) => { d.slides[0].notes = 'x'; d.slides = [...d.slides]; }); })()`);

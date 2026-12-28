@@ -90,6 +90,7 @@ async function roundTrip(id, title, text) {
   await type(text); await esc();
   const e1 = await byId(id);
   assert.equal(e1.caption, text, 'caption typed');
+  assert.equal(e1.captionSize, 16, 'its size is stored with it'); delete e1.captionSize;
   assert.deepEqual(strip(e1), strip(e0), 'geometry / style unchanged by the caption: ' + e0.type);
   assert.equal(await evaluate('store.getState().past.length'), past + 2, 'typing is one undo step');
   return e1;
@@ -111,7 +112,7 @@ try {
     const r = await capRect(id);
     assert.ok(Math.abs(r.cy - (r.bb + 6 * (r.bw / e.w))) < 1.5, 'caption sits 6px below the element: ' + id);
     assert.ok(Math.abs(r.cx - r.bx) < 1.5 && Math.abs(r.cw - r.bw) < 1.5, 'caption has the element left edge and width: ' + id);
-    assert.equal(r.fs, '14px'); assert.equal(r.align, 'left');
+    assert.equal(r.fs, '16px'); assert.equal(r.align, 'left');
   }
   // Static (deselected) text caption: DOM stays the same shape.
   await evaluate('store.getState().select([])'); await pause(250);

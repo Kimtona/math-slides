@@ -96,7 +96,7 @@ try {
   assert.deepEqual([(await cur()).elements.length, await hints()], [0, ['title', 'body']]);
   await shot('02-empty-content');
   await click('.area-hint[data-area="body"]'); await type('첫 번째 내용'); await matches('typing the body');
-  const b0 = await inArea('body'); assert.equal(b0.style.fontSize, 24); await esc();
+  const b0 = await inArea('body'); assert.equal(b0.style.fontSize, 25); await esc();
   await click('.area-hint[data-area="title"]'); await type('제목'); const y1 = (await inArea('body')).y;
   assert.equal(y1, b0.y, 'the body starts at the same height with and without a title');
   await type(' 아주 긴 제목이라 두 줄로 넘어가야 하는 제목입니다 그래서 본문이 자동으로 아래로 내려가야 합니다'); await matches('long title');
@@ -130,7 +130,7 @@ try {
   await run(`store.getState().select(['${bodyId}'])`); await key('ArrowRight'); assert.equal((await inArea('body')).x, before.x);
   await evaluate(`import('/src/ui/textFormat.ts').then((m) => m.setTextStyle({ fontSize: 30 }))`); await pause(200);
   assert.deepEqual([(await inArea('body')).style.fontSize, (await inArea('body')).styleOverrides], [30, ['fontSize']]);
-  await run(`store.getState().resetStyle(['${bodyId}'])`); assert.equal((await inArea('body')).style.fontSize, 24);
+  await run(`store.getState().resetStyle(['${bodyId}'])`); assert.equal((await inArea('body')).style.fontSize, 25);
 
   // --- free placement and back ---
   await run(`store.getState().setFree(['${bodyId}'], true)`);
@@ -173,7 +173,7 @@ try {
   await run(`store.getState().setLayout('content')`);
   await run(`store.getState().addElements([{ ...defaults.newText(0, 0, { doc: defaults.textDoc(...Array(20).fill('줄')) }), slot: { area: 'body', order: 0 } }])`);
   assert.equal(await evaluate(`document.querySelectorAll('[data-overflow="body"]').length`), 1); assert.equal(await evaluate(`document.querySelectorAll('.thumb-over').length`), 1);
-  assert.equal((await inArea('body')).style.fontSize, 24, 'body text is never shrunk');
+  assert.equal((await inArea('body')).style.fontSize, 25, 'body text is never shrunk');
   assert.ok(!JSON.stringify(await cur()).includes('overflow')); await shot('08-overflow');
 
   // --- theme: the header band follows a two-line title ---

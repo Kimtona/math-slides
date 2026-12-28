@@ -22,7 +22,7 @@ import { freeElement } from '../model/layout/remap';
 import { accepts, dropTarget, moveBoundary, type AreaBox } from '../model/layout/drop';
 import type { SplitBox } from '../model/layout/engine';
 import { flash } from '../store/persistence';
-import { tokensOf } from '../model/design';
+import { slideTokens, tokensOf } from '../model/design';
 import { layoutInfo } from '../store/layout';
 import { scaleParagraphSizes } from '../editor/extensions';
 import { slideFontVars } from '../model/fonts';
@@ -791,7 +791,7 @@ function LayoutMarks({ slide }: { slide: Slide }) {
   const assets = useStore((s) => s.assets);
   const opened = useStore(openedBox);
   const { hints } = layoutInfo(deck, slide, assets, opened);
-  const t = tokensOf(deck);
+  const t = slideTokens(tokensOf(deck), slide);
   return (
     <>
       {hints.map((h) => {
@@ -962,7 +962,7 @@ function CaptionInput({ el }: { el: SlideElement }) {
     active.current = false;
     const st = useStore.getState();
     // Emptied caption → back to the no-caption state (same gesture, so it is part of the editing step).
-    if (!last.current.trim()) st.updateElements([el.id], (d) => { delete d.caption; }, true);
+    if (!last.current.trim()) st.updateElements([el.id], (d) => { delete d.caption; delete d.captionSize; }, true);
     st.endGesture();
   }, [el.id]);
   useEffect(() => { if (!el.caption) ref.current?.focus(); return finish; }, []); // eslint-disable-line react-hooks/exhaustive-deps

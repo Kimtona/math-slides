@@ -17,12 +17,12 @@ try {
   const { paginateReferences, referencesBox } = await load('/src/model/referencesLayout.ts');
   const T = (o) => tokensOf({ design: { base: 'academic', ...o } });
 
-  // The approved design is what you get without any choice.
+  // Decks saved with the predecessor of today's design: their look never changes.
   assert.deepEqual(T({}), DEFAULT_DESIGN); assert.deepEqual(T({ accent: '#1f4e8c' }), DEFAULT_DESIGN);
   assert.deepEqual([DEFAULT_DESIGN.text.body.size, DEFAULT_DESIGN.text.title.size, DEFAULT_DESIGN.space.marginX, DEFAULT_DESIGN.color.sectionBackground], [24, 40, 64, '#EEF3FA']);
-  // New presentations: that design with tight lines. Saved ones without the choice keep the wider lines they were made with.
-  assert.deepEqual(newDeckDesign(), { base: 'academic', spacing: 'tight' }); assert.deepEqual(newPresentation().design, newDeckDesign()); assert.equal(newPresentation().fontFamily, undefined);
-  { const n = tokensOf({ design: newDeckDesign() }); assert.deepEqual([n.text.body.size, n.text.body.lineHeight, n.text.body.paraGap, n.text.title.lineHeight], [24, 1.31, 0.32, 1.25]); assert.deepEqual([n.space, n.color, n.caption], [DEFAULT_DESIGN.space, DEFAULT_DESIGN.color, DEFAULT_DESIGN.caption]); }
+  // New presentations: four sizes, tight lines, the same margins and colors.
+  assert.deepEqual(newDeckDesign(), { base: 'standard' }); assert.deepEqual(newPresentation().design, newDeckDesign()); assert.equal(newPresentation().fontFamily, undefined);
+  { const n = tokensOf({ design: newDeckDesign() }); assert.deepEqual([n.text.body.lineHeight, n.text.body.paraGap, n.text.title.lineHeight], [1.31, 0.32, 1.25]); assert.deepEqual([n.space, n.color, n.caption], [DEFAULT_DESIGN.space, DEFAULT_DESIGN.color, DEFAULT_DESIGN.caption]); assert.deepEqual([...new Set([...Object.entries(n.text).filter(([id]) => id !== 'equation').map(([, r]) => r.size), n.table.size, n.caption.size])].sort((a, b) => b - a), [64, 40, 25, 16]); assert.deepEqual([n.text.equation.size, n.fit.equation.steps, tokensOf({ design: { base: 'standard', sizes: { body: 30 } } }).text.equation.size], [32, [32, 29, 26, 24], 38.5], 'the formula of an equation slide stays larger than the text'); }
   // Sizes: order of the steps is kept; margins and spacing do not touch sizes.
   for (const scale of ['small', 'large']) { const t = T({ scale }), s = (r) => t.text[r].size; assert.ok(s('deckTitle') > s('section') && s('section') > s('title') && s('title') > s('heading') && s('heading') > s('body') && s('body') > t.table.size && t.table.size > t.caption.size); assert.equal(t.fit.title.steps[0], s('title')); assert.equal(t.fit.equation.steps[0], s('equation')); }
   assert.deepEqual([T({ scale: 'small' }).text.body.size, T({ scale: 'large' }).text.body.size], [22, 27]);

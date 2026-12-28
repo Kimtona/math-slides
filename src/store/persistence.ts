@@ -372,6 +372,10 @@ export function isPristine(deck: Deck): boolean {
   return now === normalized(layoutDeck(null, newPresentation(), {}, { all: true })) || now === normalized(initialDeck());
 }
 
+/** The open presentation is one nobody has worked on yet: it may start over with other defaults (Settings). */
+export const isUntouched = () => { const { deck, fileHandle, editingId } = useStore.getState(); return !fileHandle && !editingId && isPristine(deck); };
+export const startOver = () => useStore.getState().loadDeck(newPresentation(), {});
+
 /**
  * Put a presentation at the front of the recovery stack. Its entry is replaced if it is already there (same deck id),
  * untouched template decks are skipped, and the stack never holds more than RECOVERY_LIMIT entries.

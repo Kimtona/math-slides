@@ -91,7 +91,7 @@ export function applyPreset(slide: Slide, preset: LayoutId, colors: DesignTokens
   // The preset's own background replaces another preset's, never a color the user picked.
   const bg = (id: LayoutId | undefined) => colors[(id && LAYOUT_PRESETS[id]?.background) || 'background'];
   const plain = slide.background.toLowerCase() === bg(slide.layout?.preset).toLowerCase() || slide.background.toLowerCase() === '#ffffff';
-  const next: Slide = { ...slide, elements, layout: { preset, ...(names.length && slide.layout?.density ? { density: slide.layout.density } : {}) }, background: plain ? bg(preset) : slide.background };
+  const next: Slide = { ...slide, elements, layout: { preset, ...(names.length && slide.layout?.density ? { density: slide.layout.density } : {}), ...(names.length && slide.layout?.sizes ? { sizes: slide.layout.sizes } : {}) }, background: plain ? bg(preset) : slide.background };
   if (!next.kind || next.kind === 'title' || next.kind === 'thanks') {
     const kind = preset === 'title' || preset === 'title-left' ? 'title' as const : preset === 'finish' ? 'thanks' as const : undefined;
     if (kind) next.kind = kind; else delete next.kind;

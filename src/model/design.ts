@@ -5,8 +5,8 @@
  */
 import { accentTint, readableOn } from './colors';
 import { getConfig } from './config';
-import { TYPOGRAPHY } from './typography';
-import type { Deck, DeckDesign } from './types';
+import { LEGACY_TYPOGRAPHY, TYPOGRAPHY } from './typography';
+import type { Deck, DeckDesign, Slide, TypeSizes } from './types';
 
 export type TextRoleId = 'deckTitle' | 'section' | 'statement' | 'title' | 'heading' | 'toc' | 'body' | 'note' | 'equation' | 'meta';
 
@@ -26,14 +26,19 @@ export interface DesignTokens {
   fit: {
     title: { steps: number[]; maxLines: number };
     deckTitle: { steps: number[]; maxLines: number };
+    /** Absent = section titles are not fitted. */
+    section?: { steps: number[]; maxLines: number };
     table: { steps: number[] };
     equation: { steps: number[] };
   };
   image: { minHeight: number; maxUpscale: number };
+  /** The four-size scale: every role belongs to one of the sizes in TypeSizes. */
+  unified?: true;
 }
 
 const INK = '#1F2328', BODY = '#24292F', MUTED = '#5B6470', ACCENT = '#1F4E8C';
 
+/** The base the others derive from; its own sizes are only used by decks saved with 'academic'. */
 export const DEFAULT_DESIGN: DesignTokens = {
   text: {
     deckTitle: { size: 64, lineHeight: 1.2, weight: 700, color: INK, balance: true },
@@ -65,7 +70,7 @@ export function compactDesign(t: DesignTokens): DesignTokens {
   const step = (r: RoleStyle, min: number): RoleStyle => ({ ...r, size: Math.max(min, Math.round(r.size * 0.86)), ...(r.paraGap ? { paraGap: r.paraGap * 0.7 } : {}) });
   return {
     ...t,
-    text: { ...t.text, body: step(t.text.body, 20), note: step(t.text.note, 20), toc: step(t.text.toc, 22), heading: step(t.text.heading, 24) },
+    text: { ...t.text, body: step(t.text.body, 20), note: step(t.text.note, 20), toc: step(t.text.toc, 22), heading: step(t.text.heading, t.unified ? 20 : 24) },
     space: { ...t.space, title: Math.round(t.space.title * 0.75), row: Math.round(t.space.row * 0.75), block: Math.round(t.space.block * 0.75) },
   };
 }
@@ -76,10 +81,10 @@ export function compactDesign(t: DesignTokens): DesignTokens {
 const CLASSIC: DesignTokens = {
   ...DEFAULT_DESIGN,
   text: Object.fromEntries((Object.entries(DEFAULT_DESIGN.text) as [TextRoleId, RoleStyle][]).map(([id, r]) => {
-    const h3 = TYPOGRAPHY.h3, size = { deckTitle: TYPOGRAPHY.h1, section: TYPOGRAPHY.h1, statement: TYPOGRAPHY.h2, title: TYPOGRAPHY.h2, heading: h3, toc: h3, body: h3, note: h3, equation: h3, meta: h3 }[id];
+    const h3 = LEGACY_TYPOGRAPHY.h3, size = { deckTitle: LEGACY_TYPOGRAPHY.h1, section: LEGACY_TYPOGRAPHY.h1, statement: LEGACY_TYPOGRAPHY.h2, title: LEGACY_TYPOGRAPHY.h2, heading: h3, toc: h3, body: h3, note: h3, equation: h3, meta: h3 }[id];
     return [id, { size, lineHeight: id === 'toc' ? 1.6 : 1.35, color: id === 'meta' ? '#404040' : '#000000', ...(id === 'heading' ? { weight: 700 } : {}), ...(r.balance ? { balance: r.balance } : {}) }];
   })) as DesignTokens['text'],
-  table: { size: TYPOGRAPHY.body, lineHeight: 1.35, color: '#000000' },
+  table: { size: LEGACY_TYPOGRAPHY.body, lineHeight: 1.35, color: '#000000' },
   space: { ...DEFAULT_DESIGN.space, marginTop: 40, title: 24 },
   fit: {
     title: { steps: [50, 45, 40], maxLines: 2 }, deckTitle: { steps: [80, 70, 60], maxLines: 3 },
@@ -96,7 +101,7 @@ const scaled = (t: DesignTokens, k: number): DesignTokens => {
     ...t,
     text: Object.fromEntries(Object.entries(t.text).map(([id, r]) => [id, { ...r, size: by(r.size) }])) as DesignTokens['text'],
     table: { ...t.table, size: by(t.table.size) }, caption: { ...t.caption, size: by(t.caption.size) },
-    fit: { title: steps(t.fit.title), deckTitle: steps(t.fit.deckTitle), table: steps(t.fit.table), equation: steps(t.fit.equation) },
+    fit: { title: steps(t.fit.title), deckTitle: steps(t.fit.deckTitle), ...(t.fit.section ? { section: steps(t.fit.section) } : {}), table: steps(t.fit.table), equation: steps(t.fit.equation) },
   };
 };
 
@@ -123,7 +128,46 @@ const accented = (t: DesignTokens, accent: string): DesignTokens => {
 /** The accent as it is written on a slide (darker than chosen when that color would be hard to read as text). */
 export const accentInk = (accent: string) => readableOn(accent, accentTint(accent));
 
-const BASES = { academic: DEFAULT_DESIGN, classic: CLASSIC };
+// ---------- the sizes of a deck / slide ----------
+
+/** Roles that share a size. The older bases left section titles' fit, tables and equations out, and saved decks must not change. */
+const ROLES: Record<Exclude<keyof TypeSizes, 'caption'>, TextRoleId[]> = { deckTitle: ['deckTitle', 'section'], title: ['title', 'statement'], heading: ['heading'], body: ['body', 'note', 'meta', 'toc'] };
+
+function resized(t: DesignTokens, z: TypeSizes): DesignTokens {
+  const text = { ...t.text }, fit = { ...t.fit };
+  let { table, caption } = t;
+  for (const key of ['deckTitle', 'title', 'heading', 'body'] as const) {
+    const from = t.text[key].size, to = z[key];
+    if (!to || to === from) continue;
+    const by = (v: number) => (v === from ? to : Math.round((v * to * 2) / from) / 2), steps = <T extends { steps: number[] }>(f: T): T => ({ ...f, steps: f.steps.map(by) });
+    for (const r of t.unified && key === 'body' ? [...ROLES.body, 'equation' as const] : ROLES[key]) text[r] = { ...text[r], size: by(text[r].size) };
+    if (key === 'title') fit.title = steps(fit.title);
+    if (key === 'deckTitle') { fit.deckTitle = steps(fit.deckTitle); if (fit.section) fit.section = steps(fit.section); }
+    if (key === 'body' && t.unified) { table = { ...table, size: by(table.size) }; fit.table = steps(fit.table); fit.equation = steps(fit.equation); }
+  }
+  if (z.caption) caption = { ...caption, size: z.caption };
+  return { ...t, text, table, caption, fit };
+}
+
+/** The tokens one slide is laid out with: its own sizes (added after Settings changed) and the compact view. */
+export function slideTokens(t: DesignTokens, slide: Pick<Slide, 'layout'>): DesignTokens {
+  const own = slide.layout?.sizes ? resized(t, slide.layout.sizes) : t;
+  return slide.layout?.density === 'compact' ? compactDesign(own) : own;
+}
+
+/** New presentations: four text sizes and tight lines. The formula an equation slide is about stands out as before (it grows with the body text). */
+const STANDARD: DesignTokens = (() => {
+  const { h1, h2, h3, body, caption } = TYPOGRAPHY, t = spaced(DEFAULT_DESIGN, SPACING.tight);
+  const size: Record<TextRoleId, number> = { deckTitle: h1, section: h1, title: h2, statement: h2, heading: h3, toc: body, body, note: body, equation: t.text.equation.size, meta: body };
+  return {
+    ...t, unified: true,
+    text: Object.fromEntries(Object.entries(t.text).map(([id, r]) => [id, { ...r, size: size[id as TextRoleId] }])) as DesignTokens['text'],
+    table: { ...t.table, size: body }, caption: { ...t.caption, size: caption },
+    fit: { ...t.fit, section: { ...t.fit.deckTitle }, table: { steps: [25, 22, 20] } },
+  };
+})();
+
+const BASES = { standard: STANDARD, academic: DEFAULT_DESIGN, classic: CLASSIC };
 const cache = new WeakMap<DeckDesign, DesignTokens>();
 
 export function tokensOf(deck: Pick<Deck, 'design'>): DesignTokens {
@@ -131,22 +175,9 @@ export function tokensOf(deck: Pick<Deck, 'design'>): DesignTokens {
   if (!d) return CLASSIC;
   const hit = cache.get(d);
   if (hit) return hit;
-  const base = BASES[d.base] ?? DEFAULT_DESIGN, z = d.sizes ?? {};
-  const resize = (roles: TextRoleId[], from: number, to: number | undefined) => (t: DesignTokens): DesignTokens => {
-    if (!to || to === from) return t;
-    const k = to / from, by = (v: number) => (v === from ? to : Math.round(v * k * 2) / 2);
-    const text = { ...t.text };
-    for (const r of roles) text[r] = { ...text[r], size: by(text[r].size) };
-    const fit = { ...t.fit };
-    if (roles.includes('title')) fit.title = { ...fit.title, steps: fit.title.steps.map(by) };
-    if (roles.includes('deckTitle')) fit.deckTitle = { ...fit.deckTitle, steps: fit.deckTitle.steps.map(by) };
-    return { ...t, text, fit };
-  };
+  const base = BASES[d.base] ?? DEFAULT_DESIGN;
   const t = [
-    resize(['deckTitle', 'section'], base.text.deckTitle.size, z.deckTitle),
-    resize(['title', 'statement'], base.text.title.size, z.title),
-    resize(['heading'], base.text.heading.size, z.heading),
-    resize(['body', 'note', 'meta', 'toc'], base.text.body.size, z.body),
+    (x: DesignTokens) => (d.sizes ? resized(x, d.sizes) : x),
     (x: DesignTokens) => (d.scale && SCALE[d.scale] ? scaled(x, SCALE[d.scale]) : x),
     (x: DesignTokens) => (d.margins && MARGINS[d.margins] ? { ...x, space: { ...x.space, ...MARGINS[d.margins] } } : x),
     (x: DesignTokens) => (d.spacing && SPACING[d.spacing] ? spaced(x, SPACING[d.spacing]) : x),
@@ -156,21 +187,24 @@ export function tokensOf(deck: Pick<Deck, 'design'>): DesignTokens {
   return t;
 }
 
-/**
- * The one design of new presentations: normal sizes and margins, tight lines, navy accent, "3/12". Written into the deck, so files that
- * were saved with other choices (or none) keep theirs. Sizes the user configured in config.txt win.
- */
-export function newDeckDesign(): DeckDesign {
-  const c = getConfig();
-  const sizes = {
-    ...(c.heading1 !== TYPOGRAPHY.h1 ? { deckTitle: c.heading1 } : {}), ...(c.heading2 !== TYPOGRAPHY.h2 ? { title: c.heading2 } : {}),
-    ...(c.heading3 !== TYPOGRAPHY.h3 ? { heading: c.heading3 } : {}), ...(c.bodySize !== TYPOGRAPHY.body ? { body: c.bodySize } : {}),
+/** What the user set to something else than the built-in size, in Settings or config.txt. */
+export function configuredSizes(): TypeSizes {
+  const c = getConfig(), T = TYPOGRAPHY;
+  return {
+    ...(c.heading1 !== T.h1 ? { deckTitle: c.heading1 } : {}), ...(c.heading2 !== T.h2 ? { title: c.heading2 } : {}),
+    ...(c.heading3 !== T.h3 ? { heading: c.heading3 } : {}), ...(c.bodySize !== T.body ? { body: c.bodySize } : {}), ...(c.captionSize !== T.caption ? { caption: c.captionSize } : {}),
   };
-  return { base: 'academic', spacing: 'tight', ...(Object.keys(sizes).length ? { sizes } : {}) };
 }
+const withSizes = (base: DeckDesign['base'], sizes: TypeSizes): DeckDesign => ({ base, ...(Object.keys(sizes).length ? { sizes } : {}) });
+
+/**
+ * The one design of new presentations: four sizes, normal margins, tight lines, navy accent, "3/12". Written into the deck, so files
+ * that were saved with another design (or none) keep theirs, and changing Settings later changes no saved deck.
+ */
+export const newDeckDesign = (): DeckDesign => withSizes('standard', configuredSizes());
 
 /** Design an older presentation gets with its first layout slide: the sizes its slides are made with. */
 export function classicDeckDesign(): DeckDesign {
-  const c = getConfig();
-  return { base: 'classic', sizes: { deckTitle: c.heading1, title: c.heading2, heading: c.heading3, body: c.heading3 } };
+  const { deckTitle, title, heading } = configuredSizes();
+  return withSizes('classic', { ...(deckTitle ? { deckTitle } : {}), ...(title ? { title } : {}), ...(heading ? { heading, body: heading } : {}) });
 }

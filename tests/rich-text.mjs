@@ -1099,15 +1099,10 @@ try {
   const fontSnapshot = await evaluate('JSON.stringify({deck: store.getState().deck, assets: store.getState().assets, current: store.getState().currentSlideId})');
   const familyOf = (sel) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw Error('Missing ' + ${JSON.stringify(sel)}); return getComputedStyle(e).fontFamily.split(',')[0].replace(/['"]/g, '').trim(); })()`);
   const thumbFamilies = () => evaluate("[...document.querySelectorAll('.thumb .tb-content')].map((e) => getComputedStyle(e).fontFamily.split(',')[0].replace(/['\"]/g, '').trim())");
-  // The presentation font lives in the Design popover ("모두" also clears the fonts of single words); the font of selected text in the bar.
-  const openDesign = async () => { if (!await evaluate("!!document.querySelector('.design-panel')")) await click('.design-btn button'); await pause(150); };
-  const fontButtonText = async (title) => title === GLOBAL ? (await openDesign(), evaluate("document.querySelector('.design-fonts .on').textContent + ' ▾'")) : evaluate(`document.querySelector('.propsbar button[title^="${title}"]').textContent`);
+  // The presentation font has no control (new presentations use NanumSquare, saved ones keep theirs); the font of selected text is in the bar.
+  const fontButtonText = async (title) => title === GLOBAL ? evaluate("(store.getState().deck.fontFamily ?? 'NanumSquare') + ' ▾'") : evaluate(`document.querySelector('.propsbar button[title^="${title}"]').textContent`);
   const pickFont = async (title, name) => {
-    if (title === GLOBAL) {
-      await openDesign(); await click(`[data-design="font:${name}"]`); await pause(200);
-      if (await evaluate("!!document.querySelector('[data-design=\"font-all\"]')")) await click('[data-design="font-all"]');
-      await pause(400); return;
-    }
+    if (title === GLOBAL) { await evaluate(`import('/src/ui/textFormat.ts').then((m) => m.setDeckFont(${JSON.stringify(name)}))`); await pause(400); return; }
     await click(`.propsbar button[title^="${title}"]`);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.pop .menu-item')].map((e) => e.textContent)"), ['NanumSquare', 'Pretendard', 'Noto Serif KR'], 'exactly three fonts');
     await evaluate(`[...document.querySelectorAll('.pop .menu-item')].find((e) => e.textContent === ${JSON.stringify(name)}).click()`); await pause(400);
@@ -1120,7 +1115,7 @@ try {
   await until(() => evaluate('!!active()'), 'Font editor');
   const fontElId = await evaluate('store.getState().editingId');
   await evaluate('store.getState().stopEditing(); store.getState().select([])'); await pause(300);
-  assert.equal(await evaluate("(() => { const f = document.querySelector('.propsbar .design-btn'), t = document.querySelector('.propsbar button[title^=\"Theme:\"]'); return !!(f.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING); })()"), true, 'the design button (with the font) sits left of Theme');
+  assert.equal(await evaluate("!!document.querySelector('.design-btn') || [...document.querySelectorAll('.propsbar button')].some((b) => b.title.startsWith('프레젠테이션 전체 글꼴'))"), false, 'no font control for the whole presentation');
   assert.equal(await fontButtonText(GLOBAL), 'NanumSquare ▾', 'NanumSquare is the default');
   assert.equal(await familyOf('.slide.editable .tb-content'), 'NanumSquare');
   // Three genuinely different bundled fonts (loaded from the app's own files, not a fallback).

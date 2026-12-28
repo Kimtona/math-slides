@@ -14,8 +14,8 @@ try {
   const ok = (text) => { const r = c.parseConfig(text); assert.ok(r.ok, JSON.stringify(r.errors)); return r.config; };
   const bad = (text) => { const r = c.parseConfig(text); assert.equal(r.ok, false, 'expected an error for: ' + text); return r.errors; };
 
-  // ---- built-in defaults are exactly the previous hard-coded ones ----
-  assert.deepEqual({ ...c.DEFAULT_CONFIG }, { font: 'NanumSquare', heading1: 80, heading2: 50, heading3: 30, bodySize: 25, shapeFill: null, shapeStroke: '#000000', shapeStrokeWidth: 1, imageRadiusPreset: 50 });
+  // ---- built-in defaults: the four sizes ----
+  assert.deepEqual({ ...c.DEFAULT_CONFIG }, { font: 'NanumSquare', heading1: 64, heading2: 40, heading3: 25, bodySize: 25, captionSize: 16, shapeFill: null, shapeStroke: '#000000', shapeStrokeWidth: 1, imageRadiusPreset: 50 });
   assert.deepEqual({ ...c.getConfig() }, { ...c.DEFAULT_CONFIG }, 'active config starts as the defaults');
   assert.deepEqual(ok(''), { ...c.DEFAULT_CONFIG }, 'empty file = defaults');
   assert.deepEqual(ok(c.configTemplate()), { ...c.DEFAULT_CONFIG }, 'the generated template parses to exactly the defaults');
@@ -24,10 +24,11 @@ try {
 
 # ✎ Typography
 font = NanumSquare
-heading-1 = 80
-heading-2 = 50
-heading-3 = 30
+heading-1 = 64
+heading-2 = 40
+heading-3 = 25
 body-size = 25
+caption-size = 16
 
 # ◇ Shapes
 shape-fill = none
@@ -39,19 +40,34 @@ image-radius-preset = 50px
 `, 'the generated template is exactly the minimal layout (unitless typography = the toolbar numbers)');
   // the toolbar's built-in sizes are exactly the template numbers, and pt remains accepted (existing files keep working)
   const T = (await server.ssrLoadModule('/src/model/typography.ts')).TYPOGRAPHY;
-  assert.deepEqual([T.h1, T.h2, T.h3, T.body], [80, 50, 30, 25]);
-  assert.deepEqual([ok('heading-1 = 80').heading1, ok('heading-1 = 60pt').heading1, ok('heading-1 = 80px').heading1], [80, 80, 80]);
-  assert.deepEqual([ok('heading-2 = 37.5pt').heading2, ok('heading-3 = 22.5pt').heading3, ok('body-size = 18.75pt').bodySize], [50, 30, 25], 'old pt templates still resolve to the same sizes');
-  console.log('PASS built-in defaults and template');
+  assert.deepEqual([T.h1, T.h2, T.h3, T.body, T.caption], [64, 40, 25, 25, 16]);
+  const now = (line) => ok(line + '\ncaption-size = 16'); // a file of this version: every size counts as written
+  assert.deepEqual([now('heading-1 = 80').heading1, now('heading-1 = 60pt').heading1, now('heading-1 = 80px').heading1], [80, 80, 80]);
+  assert.deepEqual([now('heading-2 = 37.5pt').heading2, now('heading-3 = 22.5pt').heading3, now('body-size = 18.75pt').bodySize], [50, 30, 25], 'old pt templates still resolve to the same sizes');
+  // Files written before 1.4 list the built-in sizes of that time: untouched ones become today's, changed ones stay.
+  const oldFile = '# mine\nfont = Pretendard\nheading-1 = 60pt\nheading-2 = 44\nheading-3 = 30\nbody-size = 25\n\nshape-fill = none\n', sizes = (r) => [r.heading1, r.heading2, r.heading3, r.bodySize, r.captionSize];
+  assert.deepEqual(sizes(ok(oldFile)), [64, 44, 25, 25, 16]);
+  // Settings writes into that file: only the size lines change, the meaning of the file does not.
+  const upgraded = c.withSizeSettings(oldFile);
+  assert.equal(upgraded, '# mine\nfont = Pretendard\nheading-1 = 64\nheading-2 = 44\nheading-3 = 25\nbody-size = 25\ncaption-size = 16\n\nshape-fill = none\n');
+  assert.deepEqual([oldFile, upgraded, 'heading-1 = 50pt\n', 'heading-1 = 80\n', 'heading-1 = x\n', ''].map(c.hasOldSizes), [true, false, false, true, false, false]);
+  assert.deepEqual(ok(upgraded), ok(oldFile)); assert.equal(c.withSizeSettings(upgraded), upgraded, 'nothing to change: same text');
+  assert.deepEqual(sizes(ok(c.withSizeSettings(upgraded, { heading1: 80 }))), [80, 44, 25, 25, 16], '80 can be chosen on purpose');
+  assert.equal(c.withSizeSettings('heading-1 = 45pt\r\n# heading-2 = 9\r\nbody-size=20', { captionSize: 18 }), 'heading-1 = 45pt\r\nheading-2 = 40\r\nheading-3 = 25\r\n# heading-2 = 9\r\nbody-size=20\r\ncaption-size = 18', 'units, spacing, comments and line ends stay');
+  assert.equal(c.withSizeSettings(null, { bodySize: 27 }), c.configTemplate().replace('body-size = 25', 'body-size = 27'), 'no file yet: the template');
+  assert.equal(c.withSizeSettings('heading-1 = abc\n', { heading1: 50 }), null, 'a file with errors is not written over');
+  assert.deepEqual(['64', ' 24.5 ', '6', '300', '5', '301', '', 'abc', '-4', '1e2', '4.5.6', '.'].map((v) => c.readSize(v, 'heading1')), [64, 24.5, 6, 300, null, null, null, null, null, null, null, null]);
+  assert.deepEqual([c.readSize('40', 'captionSize'), c.readSize('41', 'captionSize')], [40, null]); bad('caption-size = 41');
+  console.log('PASS built-in defaults, template, older files and Settings edits');
 
   // ---- syntax ----
   const full = ok(`# comment\n\n  font   =   Pretendard  \nheading-1=50pt\nheading-2 = 40\nheading-3 = 24.5px\nbody-size = 20px\nshape-fill = #abc\nshape-stroke=#FF0000\nshape-stroke-width = 2px\nimage-radius-preset = 30px\n`);
-  assert.deepEqual({ ...full }, { font: 'Pretendard', heading1: 66.67, heading2: 40, heading3: 24.5, bodySize: 20, shapeFill: '#AABBCC', shapeStroke: '#FF0000', shapeStrokeWidth: 2, imageRadiusPreset: 30 });
+  assert.deepEqual({ ...full }, { font: 'Pretendard', heading1: 66.67, heading2: 40, heading3: 24.5, bodySize: 20, captionSize: 16, shapeFill: '#AABBCC', shapeStroke: '#FF0000', shapeStrokeWidth: 2, imageRadiusPreset: 30 });
   assert.equal(ok('shape-fill = none').shapeFill, null); assert.equal(ok('shape-fill = NONE').shapeFill, null);
-  assert.equal(ok('heading-1 = 60pt').heading1, 80); assert.equal(ok('heading-1 = 80px').heading1, 80); assert.equal(ok('heading-1 = 80').heading1, 80, 'bare number = px');
+  assert.equal(ok('heading-1 = 45pt').heading1, 60); assert.equal(ok('heading-1 = 72px').heading1, 72); assert.equal(ok('heading-1 = 72').heading1, 72, 'bare number = px');
   assert.equal(ok('heading-1 = 18.75PT').heading1, 25, 'units are case-insensitive');
   assert.equal(ok('font = noto serif kr').font, 'Noto Serif KR', 'font ids match case-insensitively and may contain spaces');
-  assert.equal(ok('# heading-1 = 99\nheading-2 = 41').heading1, 80, 'commented-out line is ignored'); 
+  assert.equal(ok('# heading-1 = 99\nheading-2 = 41').heading1, 64, 'commented-out line is ignored');
   assert.equal(ok('heading-1 = 70\r\nheading-2 = 41\r\n').heading2, 41, 'CRLF'); assert.equal(ok('﻿heading-1 = 70').heading1, 70, 'BOM');
   assert.equal(ok('image-radius-preset = 0').imageRadiusPreset, 0);
   console.log('PASS valid configuration, comments, whitespace, colors, none, units');
@@ -73,7 +89,7 @@ image-radius-preset = 50px
   const before = { text: d.newText(0, 0), shape: d.newShape('rect', 0, 0), title: d.newTitleSlide().slide, content: d.newContentSlide() };
   assert.equal(before.text.style.fontSize, 25); assert.equal('fontFamily' in before.text.style, false, 'default font is not stamped: legacy boxes and new boxes look the same');
   assert.deepEqual([before.shape.fill, before.shape.stroke, before.shape.strokeWidth, 'textStyle' in before.shape], [null, '#000000', 1, false]);
-  assert.deepEqual([1, 2, 3, 4, 9].map(d.headingSize), [80, 50, 30, 25, 25]);
+  assert.deepEqual([1, 2, 3, 4, 9].map(d.headingSize), [64, 40, 25, 25, 25]);
   const snapshot = JSON.stringify(before);
 
   c.setConfig(ok('font = Pretendard\nheading-1 = 50pt\nheading-2 = 40\nheading-3 = 24\nbody-size = 20\nshape-fill = #FFFFFF\nshape-stroke = #FF0000\nshape-stroke-width = 3px'));

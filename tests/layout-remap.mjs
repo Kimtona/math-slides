@@ -65,8 +65,8 @@ try {
 
   // Designs: new decks use the standard sizes, older ones keep theirs; stored on the first layout slide.
   const st = () => useStore.getState();
-  assert.equal(st().deck.design.base, 'academic');
-  assert.equal(tokensOf(st().deck).text.body.size, 24);
+  assert.equal(st().deck.design.base, 'standard');
+  assert.equal(tokensOf(st().deck).text.body.size, 25);
   const legacy = d.initialDeck();
   st().loadDeck(legacy, {});
   assert.equal(st().deck, legacy, 'opening an older deck changes nothing');

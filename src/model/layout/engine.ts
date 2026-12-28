@@ -1,6 +1,6 @@
 import type { Asset, Box, Deck, ID, ImageElement, PMNode, ShapeElement, Slide, SlideElement, TableElement, TextElement } from '../types';
 import { SLIDE_H, SLIDE_W } from '../types';
-import { compactDesign, DEFAULT_DESIGN, type DesignTokens, type RoleStyle, type TextRoleId } from '../design';
+import { DEFAULT_DESIGN, slideTokens, type DesignTokens, type RoleStyle, type TextRoleId } from '../design';
 import { scaleCols } from '../table';
 import { isSlotted, layoutRoot, type AreaSpec, type LayoutNode, type SplitSpec } from './presets';
 
@@ -44,7 +44,7 @@ export function layoutSlide(slide: Slide, ctx: LayoutContext): LayoutResult {
   const root = layoutRoot(slide);
   if (!slide.layout || !root) return { slide, areas: {}, splits: [], issues: [] };
   const base = ctx.tokens ?? DEFAULT_DESIGN;
-  const t = slide.layout.density === 'compact' ? compactDesign(base) : base;
+  const t = slideTokens(base, slide);
   // Auto Fit of tables looks at the whole slide (text below a table must still fit): the largest size that solves the most.
   const steps = slide.elements.some((e) => e.slot && e.type === 'table') ? t.fit.table.steps : t.fit.table.steps.slice(0, 1);
   let best: LayoutResult | null = null;
@@ -90,7 +90,7 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
 
   /** Auto Fit: the largest allowed step that fits, always tried from the normal size, so text grows back when it gets shorter. */
   const fitText = (el: TextElement, spec: AreaSpec, w: number): { el: TextElement; m: Measured } => {
-    const fit = isEquation(el.doc) ? t.fit.equation : spec.text === 'title' ? t.fit.title : spec.text === 'deckTitle' ? t.fit.deckTitle : null;
+    const fit = isEquation(el.doc) ? t.fit.equation : spec.text === 'title' ? t.fit.title : spec.text === 'deckTitle' ? t.fit.deckTitle : spec.text === 'section' ? t.fit.section ?? null : null;
     const steps: (number | undefined)[] = fit && !el.styleOverrides?.includes('fontSize') ? fit.steps : [undefined];
     const maxLines = fit && 'maxLines' in fit ? (fit as { maxLines: number }).maxLines : Infinity;
     let last!: { el: TextElement; m: Measured };

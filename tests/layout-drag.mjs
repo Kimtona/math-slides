@@ -135,7 +135,7 @@ try {
   n = await past(); await move('a1', a1.x + 60, (await byId('a1')).y + 5); assert.equal(await past(), n);
   // The title takes over the design of its new place and back.
   await move('a2', ...mid(await byId('t')), { before: async () => assert.equal(await mark(), 'swap') });
-  assert.equal((await areasOf()).a2, 'title0'); assert.deepEqual([(await byId('a2')).style.fontSize, (await byId('t')).style.fontSize, (await byId('t')).style.fontWeight ?? null], [40, 24, null]);
+  assert.equal((await areasOf()).a2, 'title0'); assert.deepEqual([(await byId('a2')).style.fontSize, (await byId('t')).style.fontSize, (await byId('t')).style.fontWeight ?? null], [40, 25, null]);
 
   // --- picture and text change sides; pictures cannot become titles ---
   await slide('image-right', text('t2', 'title', 0, '제목'), text('b2', 'body', 0, ...'가나다라마바'.split('')));

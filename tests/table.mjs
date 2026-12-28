@@ -699,7 +699,7 @@ try {
   await type(CAP); await esc(); t = await T(); assert.equal(t.caption, CAP); assert.equal(await history(), hc0 + 2, 'typing session = one undo step');
   assert.notEqual(await evaluate('document.activeElement?.tagName'), 'TEXTAREA', 'Esc leaves the field');
   let CR = await capRects(); k = await scaleOf(t);
-  assert.deepEqual([CR.fs, CR.align, CR.weight, CR.color], ['14px', 'left', '400', 'rgb(107, 114, 128)'], 'caption: 14px gray, left-aligned, regular');
+  assert.deepEqual([CR.fs, CR.align, CR.weight, CR.color], ['16px', 'left', '400', 'rgb(107, 114, 128)'], 'caption: 16px gray, left-aligned, regular');
   assert.ok(Math.abs(CR.cx - CR.tx) < 1 && Math.abs(CR.cw - CR.tw) < 1, 'caption has the table’s left edge and width'); assert.ok(Math.abs(CR.cy - CR.tb - 6 * k) < 1.5, 'caption sits 6px below the table');
   assert.equal(await evaluate(`document.querySelector('${sel(t)} .img-caption-input') ? 1 : 0`), 1, 'editable field shows while the table is selected');
   await writeFile(path.join(output, 'table-caption.png'), Buffer.from((await send('Page.captureScreenshot')).data, 'base64')); // for a manual look
@@ -758,7 +758,7 @@ try {
   assert.match(box, new RegExp(`<a:t>${FINAL}</a:t>`), 'with the caption text'); assert.ok(!/<a:tbl>[\s\S]*Final caption[\s\S]*<\/a:tbl>/.test(capXml), 'the caption is not inside the table');
   const off = /<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"/.exec(box); const E = 9525;
   assert.ok(Math.abs(Number(off[1]) - t.x * E) <= 3 * E, 'same left edge as the table'); assert.ok(Math.abs(Number(off[3]) - t.w * E) <= 3 * E, 'same width as the table'); assert.ok(Number(off[2]) >= (t.y + t.h) * E - 3 * E, 'below the table');
-  assert.match(box, /sz="1050"/, 'caption font size 10.5pt (14px)'); assert.match(capXml, /<a:tbl>/, 'the table is still a native table');
+  assert.match(box, /sz="1200"/, 'caption font size 12pt (16px)'); assert.match(capXml, /<a:tbl>/, 'the table is still a native table');
   await evaluate(`store.getState().select(['${t.id}'])`); await pause(300);
   console.log('PASS Table Caption: add / type / remove / undo-redo, attached to move / resize / rows / columns, duplicate, static outputs, PPTX text box');
 

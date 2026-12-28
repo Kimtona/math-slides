@@ -98,7 +98,7 @@ try {
   // ======== launch 1: no config.txt ========
   await launch();
   assert.equal(existsSync(configPath), false, 'startup never creates config.txt');
-  assert.deepEqual(await cfg(), { font: 'NanumSquare', heading1: 80, heading2: 50, heading3: 30, bodySize: 25, shapeFill: null, shapeStroke: '#000000', shapeStrokeWidth: 1, imageRadiusPreset: 50 }, 'no file: built-in defaults');
+  assert.deepEqual(await cfg(), { font: 'NanumSquare', heading1: 64, heading2: 40, heading3: 25, bodySize: 25, captionSize: 16, shapeFill: null, shapeStroke: '#000000', shapeStrokeWidth: 1, imageRadiusPreset: 50 }, 'no file: built-in defaults');
   const old = await typeHeading('#', 'Old heading');
   assert.equal(old.size, 64, 'default # heading: the size of the design');
   await evaluate("store.getState().addElements([defaults.newShape('rect', 100, 400)])");
@@ -111,7 +111,7 @@ try {
   await until(() => existsSync(configPath), 'config.txt created by Cmd+,');
   const template = await evaluate('cfg.configTemplate()');
   assert.equal(await readFile(configPath, 'utf8'), template, 'created from the commented template');
-  assert.match(template, /^# ✦ MathSlides Configuration/); assert.match(template, /^heading-1 = 80$/m); assert.match(template, /^body-size = 25$/m); assert.match(template, /Cmd\+Shift\+,/);
+  assert.match(template, /^# ✦ MathSlides Configuration/); assert.match(template, /^heading-1 = 64$/m); assert.match(template, /^body-size = 25$/m); assert.match(template, /Cmd\+Shift\+,/);
   await until(async () => /Created config\.txt/.test(await toast()), 'creation toast');
   await writeFile(configPath, GOOD);
   await pause(500); await openConfigKey(); await pause(700);
@@ -122,7 +122,7 @@ try {
   const deckBefore = await deck(), pastBefore = await evaluate('store.getState().past.length'), headIdBefore = await evaluate('store.getState().deck.id');
   await reloadConfigKey();
   await until(async () => (await cfg()).heading1 === 66.67, 'reload applied');
-  assert.deepEqual(await cfg(), { font: 'Pretendard', heading1: 66.67, heading2: 40, heading3: 32, bodySize: 20, shapeFill: '#FFFFFF', shapeStroke: '#FF0000', shapeStrokeWidth: 2, imageRadiusPreset: 30 });
+  assert.deepEqual(await cfg(), { font: 'Pretendard', heading1: 66.67, heading2: 40, heading3: 32, bodySize: 20, captionSize: 16, shapeFill: '#FFFFFF', shapeStroke: '#FF0000', shapeStrokeWidth: 2, imageRadiusPreset: 30 });
   assert.match(await toast(), /Configuration reloaded/);
   await pause(800);
   assert.equal(await deck(), deckBefore, 'reload does not touch the deck');
@@ -194,7 +194,7 @@ try {
   await pause(500); await reloadConfigKey(); await until(async () => (await cfg()).heading1 === 66.67, 'back to GOOD');
   await rm(configPath);
   await pause(500); await reloadConfigKey();
-  await until(async () => (await cfg()).heading1 === 80, 'deleted file restores defaults');
+  await until(async () => (await cfg()).heading1 === 64, 'deleted file restores defaults');
   assert.match(await toast(), /built-in defaults restored/);
   assert.equal(existsSync(configPath), false, 'reload never recreates the file');
   const slidesAfter = await evaluate('store.getState().deck.slides');
@@ -216,7 +216,7 @@ try {
   await writeFile(configPath, BROKEN);
   await settle(); await pause(700); await quit();
   await launch();
-  assert.equal((await cfg()).heading1, 80, 'invalid startup file: built-in defaults');
+  assert.equal((await cfg()).heading1, 64, 'invalid startup file: built-in defaults');
   assert.match(await toast(), /Config error on line 1: invalid heading-1.*built-in defaults/, 'startup warning');
   assert.equal(await readFile(configPath, 'utf8'), BROKEN, 'the invalid file is left untouched');
   assert.equal((await typeHeading('#', 'x')).size, 64);

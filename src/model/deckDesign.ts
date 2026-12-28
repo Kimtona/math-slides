@@ -1,19 +1,25 @@
 import type { Deck, DeckTheme, HeadingAttrs, LayoutId, PMNode, Slide, SlideElement, TextElement } from './types';
-import { headingSize, isDefaultTextColor } from './defaults';
-import { compactDesign, DEFAULT_DESIGN, newDeckDesign, tokensOf, type DesignTokens } from './design';
+import { headingSize, isDefaultTextColor, LEGACY_SIZES, type DeckSizes } from './defaults';
+import { DEFAULT_DESIGN, newDeckDesign, slideTokens, tokensOf, type DesignTokens } from './design';
 import { DEFAULT_FONT } from './fonts';
 import { isSlotted, LAYOUT_PRESETS } from './layout/presets';
 import { applyPreset } from './layout/remap';
 import { REFERENCES_LAYOUT } from './referencesLayout';
 import { isSectionSlide } from './theme';
-import { TYPOGRAPHY } from './typography';
+import { LEGACY_TYPOGRAPHY } from './typography';
 
 /**
  * The design of a whole presentation: reading and applying it as one value (`DeckTheme`), and the parts outside the layout engine that
  * follow it: # headings, generated slides (Part n, References) and section backgrounds. Pure, no store.
- * Only decks in the standard design are touched; 'classic' ones (made before layouts existed) keep their look until the user adopts it.
+ * Only decks with a design are touched; 'classic' ones (made before layouts existed) keep their look until the user adopts it.
  */
-export const hasDesign = (deck: Pick<Deck, 'design'>) => deck.design?.base === 'academic';
+export const hasDesign = (deck: Pick<Deck, 'design'>) => deck.design?.base === 'academic' || deck.design?.base === 'standard';
+
+/** The sizes a deck is made with. Older ones have larger text in their layouts than in free text boxes. */
+export function sizesOfDeck(deck: Pick<Deck, 'design'>): DeckSizes {
+  const t = tokensOf(deck), layout = { deckTitle: t.text.deckTitle.size, title: t.text.title.size, heading: t.text.heading.size, body: t.text.body.size, caption: t.caption.size };
+  return { layout, free: hasDesign(deck) ? layout : { ...layout, body: LEGACY_SIZES.free.body, caption: LEGACY_SIZES.free.caption } };
+}
 
 export const themeOf = (deck: Deck): DeckTheme => ({
   design: deck.design ?? newDeckDesign(), ...(deck.fontFamily ? { fontFamily: deck.fontFamily } : {}), ...(deck.themeColor ? { themeColor: deck.themeColor } : {}),
@@ -41,7 +47,8 @@ function withoutBoxFonts(s: Slide): Slide {
 
 /** What a #, ##, ###, #### line looks like: the same steps as the titles and headings of the layouts. Decks without the design keep their configured sizes. */
 export function headingStyle(level: number, t: DesignTokens | null): { fontSize: number; heading: HeadingAttrs } {
-  if (!t) return { fontSize: headingSize(level), heading: { level } };
+  // Without a design the size tells the levels apart; a ### no larger than body text needs its weight.
+  if (!t) return { fontSize: headingSize(level), heading: { level, ...(level === 3 && headingSize(3) <= headingSize(4) ? { weight: 700 } : {}) } };
   const r = level === 1 ? t.text.deckTitle : level === 2 ? t.text.title : level === 3 ? t.text.heading : t.text.body;
   return { fontSize: r.size, heading: { level, ...(level < 4 ? { weight: r.weight } : {}), ...(level === 3 ? { color: r.color } : {}) } };
 }
@@ -58,7 +65,7 @@ function ownsColor(slide: Slide, e: SlideElement): boolean {
 }
 
 export function headingFor(slide: Slide, e: SlideElement, level: number, tokens: DesignTokens | null) {
-  const s = headingStyle(level, tokens && (slide.layout?.density === 'compact' ? compactDesign(tokens) : tokens));
+  const s = headingStyle(level, tokens && slideTokens(tokens, slide));
   if (ownsColor(slide, e)) delete s.heading.color;
   return s;
 }
@@ -102,7 +109,7 @@ export const generatedArea = (slide: Pick<Slide, 'kind' | 'layout'>, role: strin
 function placeGenerated(slide: Slide, t: DesignTokens): Slide {
   const g = slide.kind && GENERATED[slide.kind];
   if (!g || slide.layout) return slide;
-  const usual = new Set<number>([headingSize(1), headingSize(2), headingSize(3), TYPOGRAPHY.h1, TYPOGRAPHY.h2, TYPOGRAPHY.h3, REFERENCES_LAYOUT.fontSize]);
+  const usual = new Set<number>([headingSize(1), headingSize(2), headingSize(3), LEGACY_TYPOGRAPHY.h1, LEGACY_TYPOGRAPHY.h2, LEGACY_TYPOGRAPHY.h3, REFERENCES_LAYOUT.fontSize]);
   const elements = slide.elements.map((e): SlideElement => {
     const area = e.type === 'text' && e.role ? g.areas[e.role] : undefined;
     if (!area) return e;
@@ -142,7 +149,7 @@ function markHeadings(slide: Slide, sizes: number[][]): Slide {
 export function adoptDesign(deck: Deck): Deck {
   const { pageNumber } = deck.design ?? {};
   const old = tokensOf(deck).text;
-  const sizes = [[TYPOGRAPHY.h1, old.deckTitle.size], [TYPOGRAPHY.h2, old.title.size], [TYPOGRAPHY.h3, old.heading.size]];
+  const sizes = [[LEGACY_TYPOGRAPHY.h1, old.deckTitle.size], [LEGACY_TYPOGRAPHY.h2, old.title.size], [LEGACY_TYPOGRAPHY.h3, old.heading.size]];
   return {
     ...deck, design: { ...newDeckDesign(), ...(pageNumber ? { pageNumber } : {}) },
     slides: deck.slides.map((s) => markHeadings(s.kind === 'toc' && !s.layout ? applyPreset(s, 'toc') : s, sizes)),

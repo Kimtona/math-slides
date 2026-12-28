@@ -98,8 +98,8 @@ try {
   assert.equal(await count('.overflow-bar'), 1); assert.equal(await evaluate(`document.querySelector('.overflow-bar .best').dataset.relief`), 'compact');
   await shot('40-overflow-bar');
   await click('[data-relief="compact"]');
-  assert.deepEqual([(await cur()).layout.density, (await inArea('body')).style.fontSize, await count('.overflow-bar'), await count('.thumb-over')], ['compact', 21, 0, 0]); await matches('compact'); await shot('41-compact');
-  await click('.propsbar button[title^="촘촘하게 보는"]'); assert.deepEqual([(await cur()).layout.density, (await inArea('body')).style.fontSize], [undefined, 24], 'one click back to the normal size');
+  assert.deepEqual([(await cur()).layout.density, (await inArea('body')).style.fontSize, await count('.overflow-bar'), await count('.thumb-over')], ['compact', 22, 0, 0]); await matches('compact'); await shot('41-compact');
+  await click('.propsbar button[title^="촘촘하게 보는"]'); assert.deepEqual([(await cur()).layout.density, (await inArea('body')).style.fontSize], [undefined, 25], 'one click back to the normal size');
 
   // --- far too much: split; one undo; saved ---
   await run(`store.getState().updateElements([store.getState().deck.slides.at(-1).elements.find((e) => e.slot.area === 'body').id], (e) => { e.doc = defaults.textDoc(${lines(40).map((l) => JSON.stringify(l)).join()}); })`);

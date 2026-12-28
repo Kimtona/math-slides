@@ -5,6 +5,7 @@ import { loadRecovery, newProject, openProject, restoreRecovered, saveProject } 
 import { useEffect, useRef, useState } from 'react';
 import { createQuickEmojiPanel } from '../editor/quickEmojiPanel';
 import { exportPdf, exportPptx } from '../export/run';
+import { SettingsButton } from './SettingsButton';
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? '⌘' : 'Ctrl+';
@@ -77,6 +78,7 @@ export function Toolbar() {
         <Popover title="이모지" className="emoji-menu" button={<span className="wide-inner">{Icons.emoji}<span>이모지</span></span>}>
           {(close) => <QuickEmojiMenu close={close} />}
         </Popover>
+        <SettingsButton />
       </div>
 
       <div className="tb-right">

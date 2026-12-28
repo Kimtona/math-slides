@@ -122,19 +122,22 @@ const docSize = (elId) => evaluate(`store.getState().deck.slides.flatMap((s) => 
 try {
   // ---- 1-3: fresh profile; Cmd+, creates the template with the toolbar values ----
   await launch();
-  await evaluate('store.getState().loadDeck(defaults.initialDeck(), {})'); await pause(300); // sizes without a design: a presentation as older versions made it
+  // A presentation as older versions made it: # lines go on with its sizes (80/50/30/25) as long as no size is set.
+  await evaluate('store.getState().loadDeck(defaults.initialDeck(), {})'); await pause(300);
+  for (const [p, n] of [['#', 80], ['##', 50], ['###', 30], ['####', 25]]) assert.equal((await heading(p)).stored, n, p + ' in an older presentation');
+  await evaluate(`import('/src/model/layout/slides.ts').then((m) => store.getState().loadDeck(m.newPresentation(), {}))`); await pause(300);
   assert.equal(existsSync(configPath), false, 'fresh profile: no config.txt');
   await openConfigKey();
   await until(() => existsSync(configPath), 'config.txt created');
   const created = await readFile(configPath, 'utf8');
-  for (const l of ['font = NanumSquare', 'heading-1 = 80', 'heading-2 = 50', 'heading-3 = 30', 'body-size = 25']) assert.ok(created.split('\n').includes(l), 'new template has: ' + l);
+  for (const l of ['font = NanumSquare', 'heading-1 = 64', 'heading-2 = 40', 'heading-3 = 25', 'body-size = 25', 'caption-size = 16']) assert.ok(created.split('\n').includes(l), 'new template has: ' + l);
   assert.equal(/^(heading-\d|body-size)\s*=.*pt/m.test(created), false, 'no pt values in the new template');
   // Opening shows the ACTUAL saved file (what the app reads back is exactly the file on disk)
   assert.equal((await evaluate('window.native.readConfig()')).text, created, 'the app reads the saved file');
   // The defaults really are what the toolbar shows for a fresh install (no config effect yet)
   const base = { '#': await heading('#'), '##': await heading('##'), '###': await heading('###'), '####': await heading('####') };
-  assert.deepEqual(Object.values(base).map((h) => [h.stored, h.shown]), [[80, '80'], [50, '50'], [30, '30'], [25, '25']], 'defaults: stored size = toolbar number = template number');
-  console.log('PASS fresh profile: template is 80/50/30/25 and equals the toolbar defaults');
+  assert.deepEqual(Object.values(base).map((h) => [h.stored, h.shown]), [[64, '64'], [40, '40'], [25, '25'], [25, '25']], 'defaults: stored size = toolbar number = template number');
+  console.log('PASS fresh profile: template is 64/40/25/25 and equals the toolbar defaults');
 
   // ---- 4-9: bare / px / pt, for every level ----
   const cases = [
