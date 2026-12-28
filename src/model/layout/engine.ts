@@ -2,6 +2,7 @@ import type { Asset, Box, Deck, ID, ImageElement, PMNode, ShapeElement, Slide, S
 import { SLIDE_H, SLIDE_W } from '../types';
 import { DEFAULT_DESIGN, slideTokens, type DesignTokens, type RoleStyle, type TextRoleId } from '../design';
 import { scaleCols } from '../table';
+import { roomOf, standIn } from './room';
 import { isSlotted, layoutRoot, type AreaSpec, type LayoutNode, type SplitSpec } from './presets';
 
 /**
@@ -41,7 +42,11 @@ interface Block { id: ID; members: SlideElement[]; order: number; sizing: 'conte
 const isEquation = (doc: PMNode) => !!doc.content?.length && doc.content.every((n) => n.type === 'mathBlock');
 
 export function layoutSlide(slide: Slide, ctx: LayoutContext): LayoutResult {
-  const root = layoutRoot(slide);
+  const root = layoutRoot(slide), room = roomOf(slide);
+  if (room.length) { // empty areas with room: laid out with a stand-in, like their hints, and without a trace in the result
+    const r = layoutSlide({ ...slide, elements: [...slide.elements, ...room.map(standIn)] }, ctx), elements = r.slide.elements.slice(0, slide.elements.length);
+    return { ...r, slide: elements.every((e, i) => e === slide.elements[i]) ? slide : { ...slide, elements } };
+  }
   if (!slide.layout || !root) return { slide, areas: {}, splits: [], issues: [] };
   const base = ctx.tokens ?? DEFAULT_DESIGN;
   const t = slideTokens(base, slide);

@@ -99,6 +99,8 @@ export interface SlideLayout {
   ratios?: Record<string, number[]>;
   /** 'compact' = one step smaller body text and spacing; only ever set by the user. */
   density?: 'normal' | 'compact';
+  /** Empty areas that keep the room their hint had, because something was typed around them (see model/layout/room.ts). */
+  held?: string[];
   /** Sizes from Settings where they differ from the deck's: for slides added after they were changed. */
   sizes?: TypeSizes;
 }

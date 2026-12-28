@@ -176,6 +176,7 @@ function syncTitle(prev: Deck, next: Deck): Deck {
 export const openedBox = (s: Pick<AppState, 'editingId' | 'editingIsNew'>): ID | null => (s.editingIsNew ? s.editingId : null);
 
 export const useStore = create<AppState>()((set, get) => {
+  let closing: ID | null = null; // while stopEditing removes a box that was emptied
   let opening: ID | null = null; // while addElements puts in a box that opens right away
   const deck0 = newPresentation();
 
@@ -204,7 +205,7 @@ export const useStore = create<AppState>()((set, get) => {
 
   /** What every edit goes through: project title, generated slides, then the layout of the slides that changed. */
   const settle = (deck: Deck, fn: Mutator): Deck =>
-    layoutDeck(deck, reconcileStructure(deck, syncTitle(deck, produce(deck, fn))), get().assets, { frozen: get().cropEditId, opened: opening ?? openedBox(get()) });
+    layoutDeck(deck, reconcileStructure(deck, syncTitle(deck, produce(deck, fn))), get().assets, { frozen: get().cropEditId, opened: opening ?? openedBox(get()), typing: closing ?? get().editingId });
 
   /** Marks whose picture, table or row an edit removed stay where they are: say so, and offer to remove them too (in the same undo step). */
   const tellLeftBehind = (before: Deck, after: Deck) => {
@@ -366,10 +367,12 @@ export const useStore = create<AppState>()((set, get) => {
           set({ deck: gestureBase, gestureBase: null, selection: [] });
           return;
         }
+        closing = editingId;
         get().live((d) => {
           const s = findSlide(d as Deck, currentSlideId)!;
           s.elements = s.elements.filter((e) => e.id !== editingId);
         });
+        closing = null;
         set({ selection: [] });
       }
       if (el && el.type === 'shape' && el.doc && isDocEmpty(el.doc)) {

@@ -67,6 +67,11 @@ try {
   assert.deepEqual(dense.issues, [{ area: 'body', kind: 'too-tall' }]);
 
   // Equation Auto Fit: down to the smallest step, then reported as too wide.
+  // Empty areas: a centred title is where it is with a subtitle; elsewhere only room that is held stays open, and it leaves no trace.
+  const y = (r, id) => r.slide.elements.find((e) => e.id === id).y;
+  for (const [p, a] of [['title', 'meta'], ['section', 'meta'], ['takeaway', 'body'], ['finish', 'meta']]) { const one = text('title', 't'), both = [one, text(a, 'x')]; assert.equal(y(layoutSlide(slide(p, [one]), ctx), one.id), y(layoutSlide(slide(p, both), ctx), one.id), p); }
+  { const a = text('a', 'x'), open = layoutSlide(slide('two-column', [a]), ctx), held = layoutSlide(slide('two-column', [a], { held: ['a-heading'] }), ctx), full = layoutSlide(slide('two-column', [a, text('a-heading', 'x')]), ctx);
+    assert.ok(y(held, a.id) > y(open, a.id)); assert.equal(y(held, a.id), y(full, a.id)); assert.equal(held.slide.elements.length, 1); assert.equal(layoutSlide(held.slide, ctx).slide, held.slide); }
   const eq = (k) => layoutSlide(slide('equation', [text('title', 't'), math('equation', 'x'.repeat(k))]), ctx);
   assert.equal(eq(20).slide.elements[1].style.fontSize, T.fit.equation.steps[0]);
   assert.equal(eq(78).slide.elements[1].style.fontSize, T.fit.equation.steps[1]);

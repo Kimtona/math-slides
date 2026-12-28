@@ -1,6 +1,7 @@
-import type { Asset, Deck, ID, PMNode, Slide, SlideElement, TextElement } from '../model/types';
+import type { Asset, Deck, ID, Slide, SlideElement, TextElement } from '../model/types';
 import { layoutSlide, type LayoutContext, type LayoutIssue, type Measurer, type SplitBox } from '../model/layout/engine';
 import { areaHints, type AreaHint } from '../model/layout/hints';
+import { holdRoom, isBlank, tidyRoom, typedIn } from '../model/layout/room';
 import type { AreaBox } from '../model/layout/drop';
 import { isSlotted, layoutRoot } from '../model/layout/presets';
 import { anchorAt, followTargets, frameOf, type RowEdges } from '../model/anchor';
@@ -11,10 +12,6 @@ import { classicDeckDesign, tokensOf } from '../model/design';
 
 /** Runs the layout engine for the store. Without a measurer (headless tests, before startup) geometry stays as it is. */
 let measurerFor: ((fontFamily?: string) => Measurer) | null = null;
-/** What the editor draws on a slide with a layout. */
-/** Nothing typed yet (an equation without LaTeX counts as nothing, unlike isDocEmpty). */
-const isBlank = (n: PMNode): boolean => (n.type.startsWith('math') ? !n.attrs?.latex?.trim() : n.type === 'text' ? !n.text?.trim() : (n.content ?? []).every(isBlank));
-
 /**
  * A text box that was just opened in an empty area and has no content yet takes no part in the layout, so opening (or leaving) it
  * moves nothing: it lies where the hint of the area was. The first typed content gives it its room. Null for every other box, and
@@ -25,6 +22,16 @@ function openedIn(slide: Slide, id: ID | null | undefined, ctx: LayoutContext) {
   if (el?.type !== 'text' || !isSlotted(slide, el) || !isBlank(el.doc)) return null;
   const rest = { ...slide, elements: slide.elements.filter((e) => e !== el) }, hint = areaHints(rest, ctx).find((h) => h.area === el.slot!.area);
   return hint && !hint.compact ? { el, rest, hint } : null;
+}
+
+/** The step between an empty area and its text, in either direction (the first letter; leaving an emptied box): the room seen around it stays. */
+function keepRoom(old: Slide | undefined, slide: Slide, id: ID | null | undefined, ctx: LayoutContext): Slide {
+  const was = id && old ? typedIn(old, id) : null, now = id ? typedIn(slide, id) : null, there = !!id && slide.elements.some((e) => e.id === id);
+  if (now?.content && (!was || !was.content)) {
+    const seen = areaHints({ ...slide, elements: slide.elements.filter((e) => e.id !== id) }, ctx).filter((h) => !h.compact && h.area !== now.area).map((h) => h.area);
+    slide = holdRoom(slide, seen, (s) => layoutSlide(s, ctx).slide.elements);
+  } else if (was && !there) slide = holdRoom(slide, [was.area], (s) => layoutSlide(s, ctx).slide.elements);
+  return tidyRoom(slide);
 }
 
 /** Lays out a slide; `openedId` = the box the user opened just now. */
@@ -76,7 +83,7 @@ function markOverrides(before: Slide | undefined, slide: Slide): Slide {
  * What follows from an edit: content goes to its place in the layout, then linked marks go where their targets went.
  * Same object when nothing changed.
  */
-export function layoutDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; opened?: ID | null; all?: boolean } = {}): Deck {
+export function layoutDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; opened?: ID | null; /** The text box being edited. */ typing?: ID | null; all?: boolean } = {}): Deck {
   const placed = placeDeck(prev, next, assets, opts);
   return fitDeck(prev, followDeck(prev, placed, opts), opts);
 }
@@ -117,7 +124,7 @@ const rowEdgesFor = (deck: Deck): RowEdges => (t) => measurerFor?.(deck.fontFami
 export const anchorTo = (deck: Deck, mark: SlideElement, target: SlideElement, auto?: boolean) => anchorAt(mark, target.id, frameOf(target, rowEdgesFor(deck)), auto);
 
 /** Lays out the slides an edit touched (all of them when the design or font changed, or with `all`). */
-function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; opened?: ID | null; all?: boolean } = {}): Deck {
+function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; opened?: ID | null; /** The text box being edited. */ typing?: ID | null; all?: boolean } = {}): Deck {
   if (prev === next && !opts.all) return next;
   if (!hasDesign(next) && !next.slides.some((s) => s.layout)) return next;
   let deck = next.design ? next : { ...next, design: classicDeckDesign() };
@@ -130,7 +137,7 @@ function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opt
     const old = before.get(s.id);
     if (!all && old === s) return s;
     const marked = designSlide(prev === next || !layoutRoot(s) ? s : markOverrides(old, s), deck, prev?.design);
-    const r = ctx && layoutRoot(marked) ? placeSlide(marked, ctx, opts.opened) : marked;
+    const r = ctx && layoutRoot(marked) ? placeSlide(keepRoom(old, marked, opts.typing, ctx), ctx, opts.opened) : marked;
     if (r !== s) changed = true;
     return r;
   });

@@ -175,5 +175,6 @@ function take(slide: Slide, away: Unit[], next: boolean, ids?: Map<ID, ID>): Sli
     part.id = uid(); ids?.set(e.id, part.id);
     return [part];
   });
-  return next ? { ...slide, id: uid(), notes: '', elements } : { ...slide, elements };
+  if (next) { const { held: _, ...layout } = slide.layout!; return { ...slide, id: uid(), notes: '', layout, elements }; }
+  return { ...slide, elements };
 }
