@@ -1,5 +1,5 @@
 import { get, set } from 'idb-keyval';
-import { parseHex } from '../model/colors';
+import { parseColor } from '../model/colors';
 import { QUICK_EMOJI_SLOTS, isMathFavoriteText, mathFavoriteText, MAX_SAVED_COLORS, normalizeUserPrefs, resolveMathFavorites, resolveQuickEmojis, resolveSavedColors, type MathFavorite, type UserPrefs } from '../model/userPrefs';
 
 /**
@@ -81,12 +81,12 @@ export function getSavedColors(): readonly string[] {
 
 /** Explicitly save a color: normalized, newest first, no duplicates (an already-saved color is left where it is), bounded. */
 export function saveColor(color: string) {
-  const hex = parseHex(color);
+  const hex = parseColor(color);
   const list = getSavedColors();
   if (!hex || list.includes(hex)) return;
   update({ savedColors: [hex, ...list].slice(0, MAX_SAVED_COLORS) });
 }
 export function removeSavedColor(color: string) {
-  const hex = parseHex(color);
+  const hex = parseColor(color);
   if (hex) update({ savedColors: getSavedColors().filter((c) => c !== hex) });
 }

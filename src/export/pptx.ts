@@ -12,6 +12,7 @@ import { tokenColor } from '../editor/codeHighlight';
 import { INLINE_CODE_BACKGROUND, INLINE_CODE_FONT } from '../model/textFormatting';
 import { blockArrowParams, blockArrowPoints } from '../model/blockArrow';
 import { DEFAULT_FONT, deckFont, fontFromCss } from '../model/fonts';
+import { opacityOf } from '../model/colors';
 
 // Slide units are CSS px on a 1280×720 canvas = 13.333×7.5in (PowerPoint widescreen).
 const IN = (px: number) => px / 96;
@@ -36,6 +37,12 @@ function hex(c: string): string {
   return '000000';
 }
 
+/** A color with its opacity, as pptxgenjs takes fills, lines and text colors. */
+function ink(c: string): { color: string; transparency?: number } {
+  const o = opacityOf(c);
+  return { color: hex(c), ...(o < 100 ? { transparency: 100 - o } : {}) };
+}
+
 const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));
 
 interface Rect { x: number; y: number; w: number; h: number }
@@ -48,13 +55,18 @@ function relRect(el: Element, origin: DOMRect): Rect {
 /** Self-contained SVG of an equation, colored and sized for a picture shape. */
 function mathSvgData(svg: SVGSVGElement, rect: Rect): string {
   const clone = svg.cloneNode(true) as SVGSVGElement;
-  const color = '#' + hex(getComputedStyle(svg).color);
+  const color = getComputedStyle(svg).color;
   // Large intrinsic size so the PNG fallback that PowerPoint keeps alongside the SVG is sharp too.
   clone.setAttribute('width', String(Math.max(1, Math.round(rect.w * 4))));
   clone.setAttribute('height', String(Math.max(1, Math.round(rect.h * 4))));
   clone.removeAttribute('style');
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  const str = new XMLSerializer().serializeToString(clone).replace(/currentColor/g, color);
+  // PowerPoint does not read colors with alpha in an SVG: the opacity is an attribute of its own. Symbols with their own color then state theirs too.
+  const colors = [color, ...[...clone.querySelectorAll('[fill]')].map((e) => e.getAttribute('fill')!)], translucent = colors.some((c) => opacityOf(c) < 100);
+  const str = new XMLSerializer().serializeToString(clone).replace(/\b(fill|stroke)="(currentColor|#[\da-fA-F]{6}(?:[\da-fA-F]{2})?)"/g, (_m, name: string, c: string) => {
+    const real = c === 'currentColor' ? color : c;
+    return `${name}="#${hex(real)}"${translucent ? ` ${name}-opacity="${opacityOf(real) / 100}"` : ''}`;
+  }).replace(/currentColor/g, '#' + hex(color));
   return 'data:image/svg+xml;base64,' + b64(str);
 }
 
@@ -91,7 +103,7 @@ function runOptions(textNode: Node, base: TextElement, text: string): TextPropsO
   const o: TextPropsOptions = {
     fontFace: parent.closest('code') ? INLINE_CODE_FONT : fontFromCss(cs.fontFamily) ?? boxFont(base),
     fontSize: PT(parseFloat(cs.fontSize) || base.style.fontSize),
-    color: hex(cs.color),
+    ...ink(cs.color),
     bold: parseInt(cs.fontWeight) >= 600,
     italic: cs.fontStyle === 'italic',
     lang: /[ㄱ-힝]/.test(text) ? 'ko-KR' : 'en-US',
@@ -99,7 +111,11 @@ function runOptions(textNode: Node, base: TextElement, text: string): TextPropsO
   if (parent.closest('u') || parent.closest('a.user-link')) o.underline = { style: 'sng' };
   if (parent.closest('s') || parent.closest('.todo[data-checked="true"]')) o.strike = 'sngStrike';
   const highlight = parent.closest('mark');
-  if (highlight) o.highlight = hex(getComputedStyle(highlight).backgroundColor);
+  if (highlight) {
+    const { color, transparency } = ink(getComputedStyle(highlight).backgroundColor);
+    o.highlight = color;
+    if (transparency) o.lang += `;highlight=${100 - transparency}`; // pptxgenjs has no opacity for highlights: fixXml writes it
+  }
   else if (parent.closest('code')) o.highlight = hex(INLINE_CODE_BACKGROUND);
   const link = linkOf(textNode);
   if (link) o.hyperlink = link;
@@ -221,7 +237,7 @@ function addFragments(s: Slide, base: TextElement, p: Element, content: Element,
     const fs = base.style.fontSize;
     s.addText(marker, {
       x: IN(pr.x - fs * 1.3), y: IN(pr.y), w: IN(fs * 1.3), h: IN(fs * base.style.lineHeight),
-      margin: 0, valign: 'top', wrap: false, fontFace: boxFont(base), fontSize: PT(fs), color: hex(base.style.color),
+      margin: 0, valign: 'top', wrap: false, fontFace: boxFont(base), fontSize: PT(fs), ...ink(base.style.color),
     });
   }
   const range = document.createRange();
@@ -402,8 +418,8 @@ function addTextElement(s: Slide, el: TextElement, dom: Element, origin: DOMRect
     // Background and/or instance border as one native rectangle (the border is centered on the bounds, like the on-screen outline).
     s.addShape('rect', {
       x: IN(boxRect.x), y: IN(boxRect.y), w: IN(boxRect.w), h: IN(boxRect.h),
-      fill: el.style.fill ? { color: hex(el.style.fill) } : { type: 'none' },
-      ...(el.borderColor ? { line: { color: hex(el.borderColor), width: PT(INSTANCE_BORDER_WIDTH) } } : {}),
+      fill: el.style.fill ? ink(el.style.fill) : { type: 'none' },
+      ...(el.borderColor ? { line: { ...ink(el.borderColor), width: PT(INSTANCE_BORDER_WIDTH) } } : {}),
       objectName: el.borderColor ? 'Instance Border' : undefined,
     });
   }
@@ -458,7 +474,7 @@ function addTable(s: Slide, el: TableElement, dom: Element | null, origin: DOMRe
       const paras = content ? [...content.querySelectorAll('p')] : [];
       const runs: TextProps[] = paras.length
         ? paras.flatMap((p, i) => paragraphRuns(p, content!, base, i === paras.length - 1))
-        : [{ text: cellPlainText(cell.doc), options: { fontSize: PT(t.textStyle.fontSize), fontFace: PPT_FONT, color: hex(t.textStyle.color), bold: head } }];
+        : [{ text: cellPlainText(cell.doc), options: { fontSize: PT(t.textStyle.fontSize), fontFace: PPT_FONT, ...ink(t.textStyle.color), bold: head } }];
       const fill = cellFill(t, r, cell);
       return [{
         text: runs,
@@ -498,8 +514,8 @@ function addShape(pptx: PptxGenJS, s: Slide, el: ShapeElement, slideDom: Element
   const type = arrow ? ('custGeom' as unknown as typeof pptx.ShapeType.rect) : el.shape === 'ellipse' ? pptx.ShapeType.ellipse : el.shape === 'roundRect' ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
   const geometry = {
     x: IN(x), y: IN(y), w: IN(w), h: IN(h),
-    fill: el.fill ? { color: hex(el.fill) } : undefined,
-    line: el.stroke ? { color: hex(el.stroke), width: PT(sw) } : undefined,
+    fill: el.fill ? ink(el.fill) : undefined,
+    line: el.stroke ? { ...ink(el.stroke), width: PT(sw) } : undefined,
     rectRadius: el.shape === 'roundRect' ? IN(Math.min(el.radius, w / 2, h / 2)) : undefined,
     // Block Arrow: exact outline as a freeform (the MathSlides shaft/head proportions have no preset-shape equivalent).
     ...(arrow ? { points: arrowPoints(el, w, h) } : {}),
@@ -620,7 +636,7 @@ async function addImage(s: Slide, el: ImageElement, assets: Record<string, Asset
   const radius = imageRadius(el);
   const border = () => el.borderColor && s.addShape(radius ? 'roundRect' : 'rect', {
     x: IN(el.x), y: IN(el.y), w: IN(el.w), h: IN(el.h), fill: { type: 'none' },
-    line: { color: hex(el.borderColor), width: PT(INSTANCE_BORDER_WIDTH) }, objectName: 'Instance Border',
+    line: { ...ink(el.borderColor), width: PT(INSTANCE_BORDER_WIDTH) }, objectName: 'Instance Border',
     ...(radius ? { rectRadius: IN(radius) } : {}),
   });
   // Rounded corners: a native picture with roundRect geometry (original bytes and crop untouched; patched in fixXml).
@@ -665,6 +681,9 @@ async function fixXml(blob: Blob, rounded: Map<string, number>): Promise<Blob> {
       });
       return `<a:p>${inner}</a:p>`;
     });
+    // Opacity of highlights, carried by the language attribute (see runOptions).
+    xml = xml.replace(/<a:(rPr|endParaRPr) lang="([^";]*);highlight=(\d+)"[^>]*?(?:\/>|>[\s\S]*?<\/a:\1>)/g, (run, _tag, lang: string, opacity: string) =>
+      run.replace(`${lang};highlight=${opacity}`, lang).replace(/(<a:highlight><a:srgbClr val="\w+")\/>/, `$1><a:alpha val="${Number(opacity) * 1000}"/></a:srgbClr>`));
     // Rounded pictures only: <p:pic> blocks whose name we assigned get roundRect geometry (rect → roundRect with the adj).
     if (rounded.size) {
       xml = xml.replace(/<p:pic>[\s\S]*?<\/p:pic>/g, (pic) => {

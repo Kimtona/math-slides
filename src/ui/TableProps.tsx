@@ -7,7 +7,7 @@ import { HighlightButton, PaletteColorButton, TextColorButton } from './TextColo
 import { useStore } from '../store/store';
 import { expandRect, isMerged, uniformFill } from '../model/table';
 import type { TableStyle } from '../model/types';
-import { activeTextColor, markActive, setTextStyle, toggleMark } from './textFormat';
+import { activeTextColor, activeTextOpacity, markActive, setTextStyle, toggleMark } from './textFormat';
 import { emptyDoc } from '../model/defaults';
 import { addCol, addRow, mergeSelectedCells, removeCol, removeRow, setHeaderRow, setTableBorder, setTableFill, setTableStyle, targetCell, unmergeSelectedCell } from '../editor/tableActions';
 import { openLinkPopover } from '../editor/linkMark';
@@ -60,8 +60,8 @@ export function TableProps({ el, editing }: { el: TableElement; editing: boolean
           <Btn title="기울임 ⌘I" active={markActive('italic', t, true)} onClick={() => toggleMark('italic')}><i style={{ fontFamily: 'serif' }}>I</i></Btn>
           <Btn title="밑줄 ⌘U" active={markActive('underline', t, true)} onClick={() => toggleMark('underline')}><u>U</u></Btn>
           <Btn title="취소선" active={markActive('strike', t, true)} onClick={() => toggleMark('strike')}><s>S</s></Btn>
-          <TextColorButton value={activeTextColor(t, true)} />
-          <HighlightButton value={activeTextColor(t, true, 'highlight')} />
+          <TextColorButton value={activeTextColor(t, true)} opacity={activeTextOpacity(t, true)} />
+          <HighlightButton value={activeTextColor(t, true, 'highlight')} opacity={activeTextOpacity(t, true, 'highlight')} />
           <Btn title="링크 ⌘K" active={!!ed?.isActive('userLink')} disabled={!ed} onClick={() => ed && openLinkPopover(ed)}>🔗</Btn>
           <Sep />
           <Btn title="왼쪽 정렬" active={el.textStyle.align === 'left'} onClick={() => setTextStyle({ align: 'left' })}>{Icons.tAlignL}</Btn>

@@ -100,14 +100,16 @@ export function WidthButton({ value, onChange, allowNone, title }: {
 }
 
 export function NumberField({ value, onChange, min = 1, max = 400, step = 1, title, width = 44 }: {
-  value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; title?: string; width?: number;
+  /** null = mixed: shown empty. */
+  value: number | null; onChange: (v: number) => void; min?: number; max?: number; step?: number; title?: string; width?: number;
 }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  const commit = (v: string) => {
-    const n = parseFloat(v);
-    if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n)));
-    else setText(String(value));
+  const shown = String(value ?? '');
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = (typed: string) => {
+    const n = parseFloat(typed);
+    if (Number.isFinite(n)) { const v = Math.max(min, Math.min(max, n)); setText(String(v)); onChange(v); }
+    else setText(shown);
   };
   return (
     <input className="num" title={title} style={{ width }} value={text}
@@ -116,8 +118,8 @@ export function NumberField({ value, onChange, min = 1, max = 400, step = 1, tit
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === 'Enter') { commit((e.target as HTMLInputElement).value); (e.target as HTMLInputElement).blur(); }
-        if (e.key === 'ArrowUp') { e.preventDefault(); onChange(Math.min(max, value + step)); }
-        if (e.key === 'ArrowDown') { e.preventDefault(); onChange(Math.max(min, value - step)); }
+        if (e.key === 'ArrowUp') { e.preventDefault(); onChange(Math.min(max, (value ?? max) + step)); }
+        if (e.key === 'ArrowDown') { e.preventDefault(); onChange(Math.max(min, (value ?? max) - step)); }
       }} />
   );
 }
