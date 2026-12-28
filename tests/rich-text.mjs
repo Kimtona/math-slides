@@ -898,8 +898,9 @@ try {
   await select(3, 8); await chooseHex(highlight, '#DDD6FE');
   assert.deepEqual(await evaluate('store.getState().deck.sections'), sections);
   await evaluate('store.getState().stopEditing()'); await pause();
-  await click('.slide.editable .toc-link');
-  // Links follow after a short delay (so a double-click can edit instead); wait for it rather than a fixed pause.
+  // In the editor links open with Cmd/Ctrl+click only.
+  const entry = await evaluate(`(() => { const r = document.querySelector('.slide.editable .toc-link').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, modifiers: process.platform === 'darwin' ? 4 : 2, ...entry });
   await until(async () => (await evaluate('store.getState().currentSlideId')) === sections[0].subtitleSlideId, 'TOC link did not navigate', 3000);
   await evaluate(`store.getState().goToSlide(store.getState().deck.slides.find(s=>s.kind==='toc').id); store.setState({presenting:true})`); await pause();
   await click('.presenter .toc-link');

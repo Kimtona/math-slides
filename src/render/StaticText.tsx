@@ -5,6 +5,7 @@ import { renderTex, type MathColors } from '../math/mathjax';
 import { inlineCodeStyle } from '../editor/formattingMarks';
 import { blockTypeInfo } from '../model/academicBlocks';
 import { fontStack } from '../model/fonts';
+import { isDeadLink, linkedSlideId } from '../model/slideLink';
 import { highlightCode, isSupportedLanguage } from '../editor/codeHighlight';
 
 /** Renders math exactly like the editor node views do (same classes & markup). */
@@ -19,6 +20,14 @@ export const MathView = memo(function MathView({ latex, display, colors }: { lat
 
 const codeStyle = Object.fromEntries(inlineCodeStyle.split(';').map((d) => d.split(':').map((x) => x.trim()))
   .map(([k, v]) => [k.startsWith('--') ? k : k.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v])) as CSSProperties;
+
+/** A link the user made. One to a slide that no longer exists is plain content, here and in exports. */
+export function UserLink({ href, className = 'doc-link user-link', children }: { href: string; className?: string; children: ReactNode }) {
+  const dead = useStore((s) => isDeadLink(s.deck, href));
+  if (dead) return <>{children}</>;
+  if (linkedSlideId(href) !== null) return <a className={className} href={href}>{children}</a>;
+  return <a className={className} href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+}
 
 function renderMarks(text: string, marks: PMNode['marks'], key: number): ReactNode {
   let node: ReactNode = text;
@@ -37,7 +46,7 @@ function renderMarks(text: string, marks: PMNode['marks'], key: number): ReactNo
         }
         break;
       case 'userLink':
-        if (m.attrs?.href) node = <a className="doc-link user-link" href={m.attrs.href} target="_blank" rel="noopener noreferrer">{node}</a>;
+        if (m.attrs?.href) node = <UserLink href={m.attrs.href}>{node}</UserLink>;
         break;
       case 'link':
         if (m.attrs?.href) node = <a className="doc-link" href={m.attrs.href} target="_blank" rel="noopener noreferrer">{node}</a>;

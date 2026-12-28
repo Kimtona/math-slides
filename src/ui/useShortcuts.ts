@@ -11,6 +11,7 @@ import { nudgeSelection } from '../canvas/arrange';
 import { openProject, saveProject } from '../store/persistence';
 import { exportPdf, exportPptx } from '../export/run';
 import { plainText } from '../editor/docUtils';
+import { openImageLink } from '../editor/linkMark';
 import { toggleMark } from './textFormat';
 import { plainSlideCopy } from '../model/structure';
 import { configShortcut, runConfigCommand } from '../store/configFile';
@@ -67,6 +68,10 @@ export function useShortcuts() {
       if (mod && k === 'd') return go(duplicateSelection);
       if (mod && k === 'a') return go(() => st.select(currentSlide().elements.filter((x) => !x.cropped).map((x) => x.id)));
       if (mod && (k === 'b' || k === 'i' || k === 'u') && sel.length) return go(() => toggleMark(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline'));
+      if (mod && k === 'k') {
+        const el = sel.length === 1 && !st.cropEditId && currentSlide().elements.find((x) => x.id === sel[0]);
+        if (el && el.type === 'image') return go(() => openImageLink(el));
+      }
       if (st.linkPick && e.key === 'Escape') return go(() => useStore.setState({ linkPick: null }));
       if (st.cropEditId && (e.key === 'Escape' || e.key === 'Enter')) return go(st.exitCrop);
       if (e.key === 'Escape' && st.activeCell && sel.length === 1 && sel[0] === st.activeCell.id) return go(() => useStore.setState({ activeCell: null })); // table: back to "whole table" before deselecting

@@ -18,7 +18,7 @@ import { duplicateSelection } from '../canvas/insert';
 import { isSlotted, layoutRoot, LAYOUT_PRESETS } from '../model/layout/presets';
 import { CaptionButton } from './CaptionButton';
 import { TableProps } from './TableProps';
-import { openLinkPopover } from '../editor/linkMark';
+import { openImageLink, openLinkPopover } from '../editor/linkMark';
 import { charSizeAt, inLineSelection, inSizedBlock, selectionLineSize, setSelectionCharSize, setSelectionLineSize } from '../editor/extensions';
 
 /** Re-render on every transaction of the active editor (for B/I/U state). */
@@ -231,6 +231,7 @@ function ImageProps({ el }: { el: ImageElement }) {
         if (!asset) return;
         st.updateElements([el.id], (d) => { d.h = Math.round(d.w * (c.h * asset.height) / (c.w * asset.width)); });
       }}>원본 비율</Btn>
+      <Btn title="링크 ⌘K (⌘+클릭으로 열기)" active={!!el.link} onClick={() => openImageLink(el)}>🔗</Btn>
       <CaptionButton el={el} />
       <BorderButton el={el} />
       <RadiusControl el={el} />

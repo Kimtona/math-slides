@@ -2,7 +2,7 @@ import { Fragment, memo, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from '../store/store';
 import type { Asset, Citation, DeckDesign, LineElement, ShapeElement, Slide, SlideElement, TextElement } from '../model/types';
 import { SLIDE_H, SLIDE_W } from '../model/types';
-import { StaticText } from './StaticText';
+import { StaticText, UserLink } from './StaticText';
 import { TableView } from './TableView';
 import { isDocEmpty } from '../editor/docUtils';
 import { isSectionSlide, themeLayout, themedTextColor, todoAccent } from '../model/theme';
@@ -218,7 +218,7 @@ function StaticElement({ slide, el, assets }: { slide: Slide; el: SlideElement; 
   const fg = useThemedColor(slide, el);
   return (
     <div className={elementClass(el)} style={elementBoxStyle(el, fg)} data-el-id={el.id}>
-      <ElementBody el={el} assets={assets} />
+      {el.type === 'image' && el.link ? <UserLink href={el.link} className="img-link"><ElementBody el={el} assets={assets} /></UserLink> : <ElementBody el={el} assets={assets} />}
       {staticCaption(el)}
     </div>
   );

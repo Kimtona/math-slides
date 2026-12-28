@@ -254,11 +254,14 @@ try {
   await clickAt('.ProseMirror a.user-link', MOD);
   assert.deepEqual(await evaluate('__opened'), [URL1], 'Cmd/Ctrl+click opens the link');
   assert.equal(await evaluate('!!active()'), true, 'still editing');
-  // not editing: a click follows the link
+  // not editing: the same rule
   await evaluate('store.getState().stopEditing(); store.getState().select([])'); await pause(300);
   await evaluate('window.__opened.length = 0');
   await clickAt('.slide.editable a.user-link'); await pause(500);
-  assert.deepEqual(await evaluate('__opened'), [URL1], 'click on a link in a non-editing box opens it');
+  assert.deepEqual(await evaluate('__opened'), [], 'a click on a link in a non-editing box does not open it');
+  await evaluate('store.getState().stopEditing(); store.getState().select([])'); await pause(300);
+  await clickAt('.slide.editable a.user-link', MOD);
+  assert.deepEqual(await evaluate('__opened'), [URL1], 'Cmd/Ctrl+click does');
   console.log('PASS link appearance, explicit colors, click behavior');
 
   // ---- IME (simulated composition; real macOS Korean IME needs a manual check) ----

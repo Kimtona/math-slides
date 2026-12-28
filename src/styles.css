@@ -269,12 +269,21 @@ kbd { font-family: var(--ui-font); font-size: 11px; background: #f1f3f5; border:
 .footer-ref-text:empty::before { content: attr(data-placeholder); color: #c4c9cf; }
 /* links look like the surrounding text (presentation style), with a hint on hover in the editor */
 .cite-link, .doc-link, .toc-link { color: inherit; text-decoration: none; }
-.slide.editable .cite-link:hover, .slide.editable .doc-link:hover, .slide.editable .toc-link:hover { text-decoration: underline; cursor: pointer; }
+.slide.editable .cite-link:hover, .slide.editable .doc-link:hover, .slide.editable .toc-link:hover { text-decoration: underline; cursor: inherit; }
 .doc-link.user-link { color: #1a62d6; text-decoration: underline; text-underline-offset: .12em; }
-.slide.editable .doc-link.user-link:hover { cursor: pointer; }
 .ProseMirror .doc-link.user-link { cursor: text; }
 .link-target { background: rgba(47,111,235,.22); border-radius: 2px; }
 .link-popover { position: fixed; z-index: 210; width: 360px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgba(0,0,0,.18); padding: 8px; font-family: var(--ui-font); }
+/* A linked picture (presenter, PDF): the link is the picture's box, not its caption. */
+.img-link { display: block; width: 100%; height: 100%; cursor: pointer; }
+.link-modes { display: flex; gap: 4px; margin-bottom: 8px; }
+.link-modes button { flex: 1; border: 0; border-radius: 6px; padding: 5px 0; background: transparent; color: var(--muted); font: 13px var(--ui-font); cursor: pointer; }
+.link-modes button.on { background: rgba(47,111,235,.1); color: var(--accent); font-weight: 600; }
+.link-slides { max-height: 208px; overflow-y: auto; }
+.link-slides button { display: flex; gap: 10px; width: 100%; border: 0; border-radius: 6px; padding: 6px 8px; background: transparent; color: inherit; font: 13px var(--ui-font); text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.link-slides button > span { flex: none; width: 20px; text-align: right; color: var(--muted); }
+.link-slides button:hover, .link-slides button:focus { background: #f1f3f5; outline: none; }
+.link-slides button.current { color: var(--accent); font-weight: 600; }
 .link-input { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: 14px var(--ui-font); outline: none; }
 .link-input:focus { border-color: var(--accent); }
 .link-input.bad { border-color: #cf222e; }

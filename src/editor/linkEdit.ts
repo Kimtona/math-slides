@@ -1,7 +1,11 @@
 import type { Editor } from '@tiptap/core';
+import type { ID } from '../model/types';
 
-/** The link being inserted/edited with Cmd+K: its target range in the active editor. Drives LinkPopover. */
-export interface LinkEdit {
+/** The link being inserted/edited with Cmd+K. Drives LinkPopover. */
+export type LinkEdit = TextLinkEdit | ImageLinkEdit;
+
+/** Link on text: its target range in the active editor. */
+export interface TextLinkEdit {
   editor: Editor;
   from: number;
   to: number;
@@ -10,6 +14,9 @@ export interface LinkEdit {
   /** No selection and no link at the caret: applying inserts the URL as linked text. */
   insert: boolean;
 }
+
+/** Link on a whole picture. */
+export interface ImageLinkEdit { editor: null; imageId: ID; href: string; insert: false }
 
 let current: LinkEdit | null = null;
 const listeners = new Set<() => void>();

@@ -1,3 +1,4 @@
+import { linkedSlideId } from '../model/slideLink';
 import PptxGenJS from 'pptxgenjs';
 import JSZip from 'jszip';
 import type { Asset, Deck, EmojiElement, ImageElement, LineElement, ShapeElement, SlideElement, TableElement, TextElement } from '../model/types';
@@ -74,11 +75,12 @@ let slideNumbers: Record<string, number> = {};
 function linkOf(node: Node): TextPropsOptions['hyperlink'] | undefined {
   const a = node.parentElement?.closest('a[href]');
   const href = a?.getAttribute('href');
-  if (!href) return undefined;
-  if (href.startsWith('#slide-')) {
-    const n = slideNumbers[href.slice('#slide-'.length)];
-    return n ? { slide: n, tooltip: a!.textContent?.trim() } : undefined;
-  }
+  return href ? hyperlinkTo(href, a!.textContent?.trim()) : undefined;
+}
+
+function hyperlinkTo(href: string, tooltip?: string): TextPropsOptions['hyperlink'] | undefined {
+  const id = linkedSlideId(href);
+  if (id !== null) return slideNumbers[id] ? { slide: slideNumbers[id], tooltip } : undefined;
   return /^https?:\/\//.test(href) ? { url: href, tooltip: href } : undefined;
 }
 
@@ -624,13 +626,15 @@ async function addImage(s: Slide, el: ImageElement, assets: Record<string, Asset
     ...(radius ? { rectRadius: IN(radius) } : {}),
   });
   // Rounded corners: a native picture with roundRect geometry (original bytes and crop untouched; patched in fixXml).
-  const rounded: { objectName?: string } = {};
+  const extra: { objectName?: string; hyperlink?: TextPropsOptions['hyperlink'] } = {};
+  const link = el.link && hyperlinkTo(el.link);
+  if (link) extra.hyperlink = link;
   if (radius) {
-    rounded.objectName = `Rounded Image ${roundedPics.size + 1}`;
-    roundedPics.set(rounded.objectName, roundRectAdj(el));
+    extra.objectName = `Rounded Image ${roundedPics.size + 1}`;
+    roundedPics.set(extra.objectName, roundRectAdj(el));
   }
   if (!el.crop) {
-    s.addImage({ data, x: IN(el.x), y: IN(el.y), w: IN(el.w), h: IN(el.h), ...rounded });
+    s.addImage({ data, x: IN(el.x), y: IN(el.y), w: IN(el.w), h: IN(el.h), ...extra });
     border();
     return;
   }
@@ -641,7 +645,7 @@ async function addImage(s: Slide, el: ImageElement, assets: Record<string, Asset
   s.addImage({
     data, x: IN(el.x), y: IN(el.y), w: IN(R.w), h: IN(R.h),
     sizing: { type: 'crop', x: IN(el.x - R.x), y: IN(el.y - R.y), w: IN(el.w), h: IN(el.h) },
-    ...rounded,
+    ...extra,
   });
   border();
 }

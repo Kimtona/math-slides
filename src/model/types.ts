@@ -147,6 +147,8 @@ export interface ImageElement extends ElementBase {
   borderColor?: string;
   /** Corner radius in slide px (absent / 0 = square, as in older files). Rendered clamped to half the shorter side. */
   radius?: number;
+  /** http(s) address or `#slide-<id>` (see model/slideLink) opened by clicking the picture while presenting and in exports. */
+  link?: string;
 }
 
 export type ShapeKind = 'rect' | 'roundRect' | 'ellipse' | 'blockArrow';

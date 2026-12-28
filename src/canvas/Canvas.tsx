@@ -1,3 +1,4 @@
+import { followHref } from '../editor/followHref';
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Box, ImageElement, LineElement, ShapeElement, Slide, SlideElement, TableElement, TextElement } from '../model/types';
 import { resizeColumn, resizeLastColumn, scaleTable } from '../model/table';
@@ -121,26 +122,14 @@ function startQuickDraw(e: React.PointerEvent, setPreview: (b: Box | null) => vo
 
 // ---------- element drag ----------
 
-// ---------- links inside text (TOC entries → Sub-title slide, References → paper) ----------
+// ---------- links ----------
 
-let pendingLink: number | undefined;
-
-/** A click (no drag) on a link in a box that isn't being edited follows it — unless a
- *  double-click (= edit) follows within 250ms. */
-function followLinkLater(target: Element | null): boolean {
-  const a = target?.closest?.('.slide-content .el a[href]') as HTMLAnchorElement | null;
-  if (!a) return false;
-  const href = a.getAttribute('href')!;
-  clearTimeout(pendingLink);
-  pendingLink = window.setTimeout(() => {
-    if (href.startsWith('#slide-')) {
-      const id = href.slice('#slide-'.length);
-      if (useStore.getState().deck.slides.some((x) => x.id === id)) useStore.getState().goToSlide(id);
-    } else window.open(href, '_blank', 'noopener');
-  }, 250);
-  return true;
+/** ⌘/Ctrl+click opens the link of a text (own, TOC entry, reference) or picture; a plain click only selects and edits. */
+function openLinkUnder(target: Element | null, el: SlideElement): boolean {
+  const href = target?.closest?.('.slide-content .el a[href]')?.getAttribute('href') ?? (el.type === 'image' ? el.link : undefined);
+  if (href) followHref(href);
+  return !!href;
 }
-const cancelPendingLink = () => clearTimeout(pendingLink);
 
 /** The table cell (data-r / data-c on its <td>) under a viewport point, if any. */
 function cellAt(x: number, y: number): { row: number; col: number } | null {
@@ -213,7 +202,7 @@ function arranging(on: boolean) {
 /** Press and release without a drag. */
 function clickElement(e: React.PointerEvent, ev: PointerEvent, el: SlideElement, wasSelected: boolean) {
   const s = useStore.getState();
-  if (!e.shiftKey && followLinkLater(e.target as Element)) return;
+  if (!e.shiftKey && (ev.metaKey || ev.ctrlKey) && openLinkUnder(e.target as Element, el)) return;
   if (wasSelected && !e.shiftKey && el.type === 'text' && s.selection.length === 1) {
     // Click on an already-selected text box: start typing where clicked.
     s.startEditing(el.id, { x: ev.clientX, y: ev.clientY });
@@ -756,7 +745,6 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
     startMove(e, el);
   };
   const onDoubleClick = (e: React.MouseEvent) => {
-    cancelPendingLink();
     if (el.type === 'image') { e.stopPropagation(); useStore.getState().enterCrop(el.id); return; }
     if (el.type === 'table' && !editing) {
       e.stopPropagation();
@@ -1259,7 +1247,12 @@ export function Canvas() {
       onDragLeave={() => { setDropping(false); setFileArea(null); }} onDrop={onDrop}>
       <div className="slide-frame" style={{ width: SLIDE_W * scale, height: SLIDE_H * scale }}>
         <div ref={slideRef} className="slide editable" style={{ width: SLIDE_W, height: SLIDE_H, transform: `scale(${scale})`, background: slide.background, ['--todo-accent' as string]: todoAccent({ themeColor, design }), ...slideFontVars(fontFamily) }}>
-          <div className="slide-content" onClickCapture={(e) => { if ((e.target as Element).closest('.el a[href]')) e.preventDefault(); }}>
+          <div className="slide-content" onClickCapture={(e) => {
+            const a = (e.target as Element).closest('a[href]');
+            if (!a) return;
+            e.preventDefault(); // elements: see clickElement; text being edited: see linkMark
+            if ((e.metaKey || e.ctrlKey) && a.closest('.footer-ref')) followHref(a.getAttribute('href')!);
+          }}>
             <ThemeDecor slide={slide} />
             <LayoutMarks slide={slide} />
             <RatioHandles slide={slide} scale={scale} />
