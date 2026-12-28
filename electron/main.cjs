@@ -4,6 +4,10 @@ const path = require('path');
 const fs = require('fs');
 const { buildMenuTemplate } = require('./menu.cjs');
 
+// Run from source (npm run app, app:dev) the app keeps its own data: development never touches the presentation, settings or
+// recovery entries of the installed app, and both can be open at once. An explicit --user-data-dir (or a test's profile) wins.
+if (!app.isPackaged && app.getPath('userData') === path.join(app.getPath('appData'), app.getName())) app.setPath('userData', app.getPath('userData') + '-dev');
+
 // ---------- opening .mslides files from the OS (Finder double-click, "Open With", argv) ----------
 // Requests are validated here (only *.mslides files), queued until the renderer is ready, and handed to
 // the renderer as {path, name, text}. The renderer can only write back to paths that arrived this way.

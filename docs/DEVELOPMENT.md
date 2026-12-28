@@ -24,6 +24,8 @@ npm run app         # production build, then launch in Electron
 npm run dev         # browser only, http://localhost:5173 (use Chrome)
 ```
 
+Running from source uses its own data folder, `~/Library/Application Support/math-slides-dev`, with its own autosave and `config.txt`. The installed app uses `math-slides`, so both can be open at the same time and development does not change your real data. `--user-data-dir=<dir>` picks another folder.
+
 | Command | What it does |
 |---|---|
 | `npm run typecheck` | TypeScript check (`tsc -b`) |
