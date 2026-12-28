@@ -11,7 +11,7 @@ export interface AreaSpec { kind: 'area'; name: string; text: TextRoleId; size: 
 export interface SplitSpec { kind: 'rows' | 'columns'; name?: string; size: Size; gap: Gap; valign?: 'top' | 'center'; /** Ends where its texts end (but at least this tall) when something follows it, so that is not far away. */ hug?: number; children: LayoutNode[] }
 export type LayoutNode = AreaSpec | SplitSpec;
 
-export interface LayoutPreset { id: LayoutId; label: string; root: LayoutNode | null; background?: keyof DesignTokens['color'] }
+export interface LayoutPreset { id: LayoutId; label: string; root: LayoutNode | null; /** The areas of slides saved before the preset got more of them (no `layout.cover`). */ earlier?: LayoutNode; background?: keyof DesignTokens['color'] }
 
 const area = (name: string, text: TextRoleId, size: Size = 1, o: Partial<AreaSpec> = {}): AreaSpec => ({ kind: 'area', name, text, size, ...o });
 const rows = (gap: Gap, children: LayoutNode[], o: Partial<SplitSpec> = {}): SplitSpec => ({ kind: 'rows', gap, size: 1, children, ...o });
@@ -25,9 +25,15 @@ const headed = (names: string[], o: Partial<SplitSpec> = {}) => rows('heading', 
   columns(names.map((n) => area(n, 'body'))),
 ], o);
 
+/** Title slide: a small line, the title, its subtitle and who/where/when, centred as one group. The subtitle is 'meta' as on all other slides. */
+const cover = (align?: 'center') => rows('block', [
+  rows('heading', [area('eyebrow', 'small', 'auto', { align }), area('title', 'deckTitle', 'auto', { align })], { size: 'auto' }),
+  area('meta', 'meta', 'auto', { align }), area('details', 'small', 'auto', { align }),
+], { valign: 'center' });
+
 const LIST: LayoutPreset[] = [
-  { id: 'title', label: '표지', root: rows('title', [area('title', 'deckTitle', 'auto', { align: 'center' }), area('meta', 'meta', 'auto', { align: 'center' })], { valign: 'center' }) },
-  { id: 'title-left', label: '표지 (왼쪽 정렬)', root: rows('title', [area('title', 'deckTitle', 'auto'), area('meta', 'meta', 'auto')], { valign: 'center' }) },
+  { id: 'title', label: '표지', root: cover('center'), earlier: rows('title', [area('title', 'deckTitle', 'auto', { align: 'center' }), area('meta', 'meta', 'auto', { align: 'center' })], { valign: 'center' }) },
+  { id: 'title-left', label: '표지 (왼쪽 정렬)', root: cover(), earlier: rows('title', [area('title', 'deckTitle', 'auto'), area('meta', 'meta', 'auto')], { valign: 'center' }) },
   { id: 'toc', label: '목차', root: titled(area('body', 'toc')) },
   { id: 'section', label: '섹션', background: 'sectionBackground', root: rows('block', [area('title', 'section', 'auto', { align: 'center' }), area('meta', 'meta', 'auto', { align: 'center' })], { valign: 'center' }) },
   { id: 'content', label: '본문', root: titled(area('body', 'body')) },
@@ -58,7 +64,10 @@ export const findArea = (node: LayoutNode | null, name: string): AreaSpec | null
   !node ? null : node.kind === 'area' ? (node.name === name ? node : null) : node.children.reduce<AreaSpec | null>((hit, c) => hit ?? findArea(c, name), null);
 
 /** Root of the slide's layout, or null when it has none (free slide, blank, or a preset of a newer version). */
-export const layoutRoot = (slide: Pick<Slide, 'layout'>): LayoutNode | null => (slide.layout && LAYOUT_PRESETS[slide.layout.preset]?.root) || null;
+export const layoutRoot = (slide: Pick<Slide, 'layout'>): LayoutNode | null => {
+  const p = slide.layout && LAYOUT_PRESETS[slide.layout.preset];
+  return (p && (!slide.layout!.cover && p.earlier || p.root)) || null;
+};
 
 /** True when the layout engine places this element (so it cannot be dragged or resized by hand). */
 export const isSlotted = (slide: Pick<Slide, 'layout'>, el: SlideElement): boolean =>

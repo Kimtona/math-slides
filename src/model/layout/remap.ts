@@ -28,7 +28,7 @@ export function readingOrder(names: string[]): string[] {
 /** The area new content of this kind goes to: the first empty one that suits it, else the last suitable one. */
 function chooseArea(names: string[], used: Set<string>, el: SlideElement): string {
   const rest = names.filter((n) => n !== 'title' && !isHeading(n));
-  const text = rest.filter((n) => n !== 'media' && n !== 'equation' && n !== 'code');
+  const text = rest.filter((n) => n !== 'media' && n !== 'equation' && n !== 'code' && n !== 'eyebrow'); // the line above a title is only filled on purpose
   const wish = isMedia(el) ? [...rest.filter((n) => n === 'media'), ...text.slice().reverse()]
     : isMath(el) ? [...rest.filter((n) => n === 'equation'), ...text]
     : isCode(el) ? [...rest.filter((n) => n === 'code'), ...text] : text;
@@ -91,7 +91,7 @@ export function applyPreset(slide: Slide, preset: LayoutId, colors: DesignTokens
   // The preset's own background replaces another preset's, never a color the user picked.
   const bg = (id: LayoutId | undefined) => colors[(id && LAYOUT_PRESETS[id]?.background) || 'background'];
   const plain = slide.background.toLowerCase() === bg(slide.layout?.preset).toLowerCase() || slide.background.toLowerCase() === '#ffffff';
-  const next: Slide = { ...slide, elements, layout: { preset, ...(names.length && slide.layout?.density ? { density: slide.layout.density } : {}), ...(names.length && slide.layout?.sizes ? { sizes: slide.layout.sizes } : {}) }, background: plain ? bg(preset) : slide.background };
+  const next: Slide = { ...slide, elements, layout: { preset, ...(LAYOUT_PRESETS[preset].earlier ? { cover: 'full' as const } : {}), ...(names.length && slide.layout?.density ? { density: slide.layout.density } : {}), ...(names.length && slide.layout?.sizes ? { sizes: slide.layout.sizes } : {}) }, background: plain ? bg(preset) : slide.background };
   if (!next.kind || next.kind === 'title' || next.kind === 'thanks') {
     const kind = preset === 'title' || preset === 'title-left' ? 'title' as const : preset === 'finish' ? 'thanks' as const : undefined;
     if (kind) next.kind = kind; else delete next.kind;

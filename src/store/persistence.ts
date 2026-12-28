@@ -368,8 +368,10 @@ function normalized(d: Deck): string {
 /** A presentation equal to a brand-new default one (untouched) isn't worth archiving. */
 export function isPristine(deck: Deck): boolean {
   // Not cached: a new deck follows the current config.txt defaults. `initialDeck` = the first slide of versions without layouts.
-  const now = normalized(deck);
-  return now === normalized(layoutDeck(null, newPresentation(), {}, { all: true })) || now === normalized(initialDeck());
+  const now = normalized(deck), fresh = newPresentation(), { cover: _, ...earlier } = fresh.slides[0].layout!;
+  // 1.4.0 started with a title slide of two areas.
+  if (now === normalized(layoutDeck(null, { ...fresh, slides: [{ ...fresh.slides[0], layout: earlier }] }, {}, { all: true }))) return true;
+  return now === normalized(layoutDeck(null, fresh, {}, { all: true })) || now === normalized(initialDeck());
 }
 
 /** The open presentation is one nobody has worked on yet: it may start over with other defaults (Settings). */

@@ -15,7 +15,7 @@ export interface DropTarget {
   mark: { kind: 'area' | 'line' | 'swap'; box: Box };
 }
 
-const isLine = (area: string) => area === 'title' || area === 'meta' || area.endsWith('-heading');
+const isLine = (area: string) => ['eyebrow', 'title', 'meta', 'details'].includes(area) || area.endsWith('-heading');
 
 /** Titles, headings and equations hold text only; the list of a table of contents stays in its area. */
 export function accepts(area: string, el: Pick<SlideElement, 'type' | 'slot'> & { role?: string }): boolean {

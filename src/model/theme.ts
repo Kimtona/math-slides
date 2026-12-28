@@ -57,7 +57,8 @@ export function themeLayout(deck: ThemeDeck, slide: Slide): ThemeLayout | null {
   const placed = layoutTitle(slide);
   if (isTitleSlide(deck, slide)) {
     const t = layoutRoot(slide) ? placed : titleElementOf(deck, slide);
-    if (t) rects.push({ name: 'Theme Title Band', x: 48, y: Math.max(0, t.y - 24), w: SLIDE_W - 96, h: t.h + 48 });
+    const pad = slide.layout?.cover ? 6 : 24; // the line above the title and the subtitle stay outside the band
+    if (t) rects.push({ name: 'Theme Title Band', x: 48, y: Math.max(0, t.y - pad), w: SLIDE_W - 96, h: t.h + 2 * pad });
   } else if (slide.kind !== 'thanks' && !CENTER_LAYOUTS.has(slide.layout?.preset ?? '')) {
     // The band follows a title that takes two lines (it ends halfway to the content below).
     rects.push({ name: 'Theme Header Band', x: 0, y: 0, w: SLIDE_W, h: placed ? Math.max(HEADER_H - 6, placed.y + placed.h + 12) : HEADER_H });

@@ -95,6 +95,8 @@ export interface HeadingAttrs { level: number; /** Set by the design. */ color?:
 
 export interface SlideLayout {
   preset: LayoutId;
+  /** Title slides with four texts: line above the title, title, subtitle, details. Absent = title and subtitle only (made up to 1.4.0): never changed by itself. */
+  cover?: 'full';
   /** Changed proportions of named splits (e.g. { columns: [60, 40] }). Absent = the preset's own. */
   ratios?: Record<string, number[]>;
   /** 'compact' = one step smaller body text and spacing; only ever set by the user. */

@@ -18,6 +18,8 @@ function sketchOf(id: LayoutId) {
   return s;
 }
 
+const SMALL = new Set(['eyebrow', 'details']);
+
 function Card({ id }: { id: LayoutId }) {
   const root = LAYOUT_PRESETS[id].root;
   return (
@@ -27,8 +29,8 @@ function Card({ id }: { id: LayoutId }) {
         if (area === 'media') return <rect key={area} x={b.x} y={b.y} width={b.w} height={Math.max(b.h, 220)} rx="12" fill="#c9d8ee" />;
         const spec = findArea(root, area)!, title = area === 'title', w = title ? 0.6 : 0.85;
         // Text as bars: one thick one for titles and headings, several thin ones for body text.
-        const bars = title || area.endsWith('-heading') || area === 'meta' ? 1 : b.h > 200 ? 4 : id === 'equation' ? 1 : 2;
-        const bh = title ? 46 : 22, len = b.w * (area === 'meta' ? 0.35 : area === 'equation' ? 0.5 : w);
+        const bars = title || area.endsWith('-heading') || area === 'meta' || SMALL.has(area) ? 1 : b.h > 200 ? 4 : id === 'equation' ? 1 : 2;
+        const bh = title ? 46 : SMALL.has(area) ? 14 : 22, len = b.w * (area === 'meta' ? 0.35 : SMALL.has(area) ? 0.2 : area === 'equation' ? 0.5 : w);
         return Array.from({ length: bars }, (_, i) => (
           <rect key={area + i} x={spec.align === 'center' ? b.x + (b.w - len) / 2 : b.x} y={b.y + 6 + i * 52} width={i === bars - 1 && bars > 1 ? len * 0.7 : len} height={bh} rx="8"
             fill={title ? '#57606a' : area.endsWith('-heading') ? '#5b7fb5' : '#ccd1d7'} />

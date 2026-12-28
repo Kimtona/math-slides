@@ -100,7 +100,7 @@ const BUILD = `(async () => {
   const code = { type: 'codeBlock', attrs: { language: 'python' }, content: [{ type: 'text', text: 'def step(policy, residual, obs):\\n    # base action from simulation\\n    a = policy(obs)\\n    return a + 0.2 * residual(obs, a)\\n\\nfor epoch in range(20):\\n    train(residual, rollouts=8)' }] };
   const eq = '\\\\mathcal{L}(\\\\phi) = \\\\mathbb{E}\\\\left[\\\\sum_t \\\\gamma^t r_t\\\\right] - \\\\lambda\\\\,\\\\lVert \\\\pi_\\\\phi(s) \\\\rVert^2';
   const content = {
-    title: [T('title', P('시뮬레이션에서 실제 트랙으로 옮기는 잔차 정책 학습')), T('meta', P('홍길동 · 2026 가을 학회'))], 'title-left': [T('title', P('시뮬레이션에서 실제 트랙으로 옮기는 잔차 정책 학습')), T('meta', P('홍길동'))],
+    title: [T('title', P('시뮬레이션에서 실제 트랙으로 옮기는 잔차 정책 학습')), T('eyebrow', P('PAPER REVIEW · 2026')), T('meta', P('적은 실제 주행으로 배우는 보정')), T('details', P('홍길동 · 2026 가을 학회'))], 'title-left': [T('title', P('시뮬레이션에서 실제 트랙으로 옮기는 잔차 정책 학습')), T('details', P('홍길동'))],
     section: [T('title', P('시뮬레이션과 현실의 차이는 어디에서 오는가')), T('meta', P('문제 정의'))],
     content: [T('title', P('시뮬레이션만으로 학습한 주행 정책은 왜 실제 트랙에 올리면 번번이 실패하는가')), T('body', P('세 가지 원인'), UL('타이어 마찰', '조향 지연', '센서 잡음'), P('시뮬레이터는 노면의 온도와 습기, 타이어의 마모, 구동기의 지연을 모두 단순하게 가정하기 때문에 학습된 정책은 실제 트랙의 작은 변화에도 크게 흔들리며 이 차이는 속도가 빨라질수록 더 분명하게 드러난다'), P([{ type: 'text', text: '차이는 ' }, { type: 'mathInline', attrs: { latex: '\\\\Delta = s\\'-\\\\hat{s}' } }, { type: 'text', text: '로 잰다' }]))],
     'two-column': [T('title', P('두 접근의 특징')), T('a-heading', P('랜덤화')), T('a', UL('데이터 불필요')), T('b-heading', P('잔차')), T('b', UL('20회 주행'))],

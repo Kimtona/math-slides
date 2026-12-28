@@ -87,7 +87,7 @@ try {
   // --- a new presentation starts in the standard design; empty areas are editor-only ---
   assert.equal((await cur()).layout.preset, 'title');
   assert.equal((await inArea('title')).style.fontSize, 64);
-  assert.deepEqual(await hints(), ['meta']);
+  assert.deepEqual(await hints(), ['eyebrow', 'meta', 'details']);
   assert.equal(await evaluate(`document.querySelectorAll('.thumb .area-hint').length`), 0, 'no hints in thumbnails');
   await shot('01-new-deck');
 

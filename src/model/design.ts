@@ -8,7 +8,7 @@ import { getConfig } from './config';
 import { LEGACY_TYPOGRAPHY, TYPOGRAPHY } from './typography';
 import type { Deck, DeckDesign, Slide, TypeSizes } from './types';
 
-export type TextRoleId = 'deckTitle' | 'section' | 'statement' | 'title' | 'heading' | 'toc' | 'body' | 'note' | 'equation' | 'meta';
+export type TextRoleId = 'deckTitle' | 'section' | 'statement' | 'title' | 'heading' | 'toc' | 'body' | 'note' | 'equation' | 'meta' | 'small';
 
 export interface RoleStyle { size: number; lineHeight: number; weight?: number; color: string; paraGap?: number; /** Even line lengths, no lonely last word. */ balance?: true }
 
@@ -51,6 +51,7 @@ export const DEFAULT_DESIGN: DesignTokens = {
     note: { size: 24, lineHeight: 1.45, color: BODY, paraGap: 0.45 },
     equation: { size: 32, lineHeight: 1.4, color: INK, paraGap: 0.5 },
     meta: { size: 24, lineHeight: 1.5, color: MUTED },
+    small: { size: 16, lineHeight: 1.5, color: MUTED }, // always the size of captions
   },
   table: { size: 22, lineHeight: 1.35, color: BODY },
   caption: { size: 16, lineHeight: 1.35, gap: 10 },
@@ -81,8 +82,8 @@ export function compactDesign(t: DesignTokens): DesignTokens {
 const CLASSIC: DesignTokens = {
   ...DEFAULT_DESIGN,
   text: Object.fromEntries((Object.entries(DEFAULT_DESIGN.text) as [TextRoleId, RoleStyle][]).map(([id, r]) => {
-    const h3 = LEGACY_TYPOGRAPHY.h3, size = { deckTitle: LEGACY_TYPOGRAPHY.h1, section: LEGACY_TYPOGRAPHY.h1, statement: LEGACY_TYPOGRAPHY.h2, title: LEGACY_TYPOGRAPHY.h2, heading: h3, toc: h3, body: h3, note: h3, equation: h3, meta: h3 }[id];
-    return [id, { size, lineHeight: id === 'toc' ? 1.6 : 1.35, color: id === 'meta' ? '#404040' : '#000000', ...(id === 'heading' ? { weight: 700 } : {}), ...(r.balance ? { balance: r.balance } : {}) }];
+    const h3 = LEGACY_TYPOGRAPHY.h3, size = { deckTitle: LEGACY_TYPOGRAPHY.h1, section: LEGACY_TYPOGRAPHY.h1, statement: LEGACY_TYPOGRAPHY.h2, title: LEGACY_TYPOGRAPHY.h2, heading: h3, toc: h3, body: h3, note: h3, equation: h3, meta: h3, small: r.size }[id];
+    return [id, { size, lineHeight: id === 'toc' ? 1.6 : 1.35, color: id === 'meta' || id === 'small' ? '#404040' : '#000000', ...(id === 'heading' ? { weight: 700 } : {}), ...(r.balance ? { balance: r.balance } : {}) }];
   })) as DesignTokens['text'],
   table: { size: LEGACY_TYPOGRAPHY.body, lineHeight: 1.35, color: '#000000' },
   space: { ...DEFAULT_DESIGN.space, marginTop: 40, title: 24 },
@@ -111,7 +112,7 @@ const MARGINS: Record<'narrow' | 'wide', Partial<DesignTokens['space']>> = {
 };
 
 /** Running text only: titles keep their lines close together. */
-const RUNNING: TextRoleId[] = ['toc', 'body', 'note', 'equation', 'meta'];
+const RUNNING: TextRoleId[] = ['toc', 'body', 'note', 'equation', 'meta', 'small'];
 const SPACING = { tight: { line: 0.9, para: 0.7 }, loose: { line: 1.12, para: 1.35 } };
 const spaced = (t: DesignTokens, { line, para }: { line: number; para: number }): DesignTokens => {
   const r2 = (v: number) => Math.round(v * 100) / 100, text = { ...t.text };
@@ -145,7 +146,7 @@ function resized(t: DesignTokens, z: TypeSizes): DesignTokens {
     if (key === 'deckTitle') { fit.deckTitle = steps(fit.deckTitle); if (fit.section) fit.section = steps(fit.section); }
     if (key === 'body' && t.unified) { table = { ...table, size: by(table.size) }; fit.table = steps(fit.table); fit.equation = steps(fit.equation); }
   }
-  if (z.caption) caption = { ...caption, size: z.caption };
+  if (z.caption) { caption = { ...caption, size: z.caption }; text.small = { ...text.small, size: z.caption }; }
   return { ...t, text, table, caption, fit };
 }
 
@@ -158,7 +159,7 @@ export function slideTokens(t: DesignTokens, slide: Pick<Slide, 'layout'>): Desi
 /** New presentations: four text sizes and tight lines. The formula an equation slide is about stands out as before (it grows with the body text). */
 const STANDARD: DesignTokens = (() => {
   const { h1, h2, h3, body, caption } = TYPOGRAPHY, t = spaced(DEFAULT_DESIGN, SPACING.tight);
-  const size: Record<TextRoleId, number> = { deckTitle: h1, section: h1, title: h2, statement: h2, heading: h3, toc: body, body, note: body, equation: t.text.equation.size, meta: body };
+  const size: Record<TextRoleId, number> = { deckTitle: h1, section: h1, title: h2, statement: h2, heading: h3, toc: body, body, note: body, equation: t.text.equation.size, meta: body, small: caption };
   return {
     ...t, unified: true,
     text: Object.fromEntries(Object.entries(t.text).map(([id, r]) => [id, { ...r, size: size[id as TextRoleId] }])) as DesignTokens['text'],

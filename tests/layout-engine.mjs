@@ -32,7 +32,7 @@ try {
   const text = (area, s, o = {}) => ({ ...newText(0, 0, { doc: { type: 'doc', content: s.split('\n').map(para) } }), id: 'e' + n++, slot: { area, order: n }, ...o });
   const math = (area, latex) => ({ ...text(area, ''), doc: { type: 'doc', content: [{ type: 'mathBlock', attrs: { latex } }] } });
   const image = (area, w, h, o = {}) => ({ id: 'e' + n++, type: 'image', assetId: 'a', x: 0, y: 0, w, h, slot: { area, order: n }, ...o });
-  const slide = (preset, elements, layout = {}) => ({ ...newSlide(), layout: { preset, ...layout }, elements });
+  const slide = (preset, elements, layout = {}) => ({ ...newSlide(), layout: { preset, ...(preset.startsWith('title') ? { cover: 'full' } : {}), ...layout }, elements });
   const L = T.space.marginX, W = 1280 - 2 * L, bottom = 720 - T.space.marginBottom;
   const inside = (e) => e.x >= L && e.x + e.w <= L + W && e.y >= T.space.marginTop && e.y + e.h <= bottom + 1;
 
@@ -72,6 +72,18 @@ try {
   for (const [p, a] of [['title', 'meta'], ['section', 'meta'], ['takeaway', 'body'], ['finish', 'meta']]) { const one = text('title', 't'), both = [one, text(a, 'x')]; assert.equal(y(layoutSlide(slide(p, [one]), ctx), one.id), y(layoutSlide(slide(p, both), ctx), one.id), p); }
   { const a = text('a', 'x'), open = layoutSlide(slide('two-column', [a]), ctx), held = layoutSlide(slide('two-column', [a], { held: ['a-heading'] }), ctx), full = layoutSlide(slide('two-column', [a, text('a-heading', 'x')]), ctx);
     assert.ok(y(held, a.id) > y(open, a.id)); assert.equal(y(held, a.id), y(full, a.id)); assert.equal(held.slide.elements.length, 1); assert.equal(layoutSlide(held.slide, ctx).slide, held.slide); }
+  // Title slides: four texts in three sizes, one group in the middle; the title stays where it is whichever of the others are used.
+  for (const p of ['title', 'title-left']) {
+    const names = ['eyebrow', 'title', 'meta', 'details'], all = layoutSlide(slide(p, names.map((a) => text(a, 'x'))), ctx).slide.elements, [e, ti, m, de] = all;
+    assert.ok(e.y < ti.y && ti.y < m.y && m.y < de.y, p);
+    assert.deepEqual(all.map((x) => x.style.fontSize), [T.caption.size, T.text.deckTitle.size, T.text.meta.size, T.caption.size]); assert.ok(m.style.fontSize > e.style.fontSize);
+    assert.ok(Math.abs((e.y - T.space.marginTop) - (bottom - de.y - de.h)) <= 1, `${p}: centred as a group`);
+    assert.ok(all.every((x) => x.style.align === (p === 'title' ? 'center' : 'left')));
+    for (const some of [['title'], ['title', 'details'], ['eyebrow', 'title'], ['title', 'meta']]) assert.equal(layoutSlide(slide(p, some.map((a) => text(a, 'x'))), ctx).slide.elements[some.indexOf('title')].y, ti.y, `${p}: ${some}`);
+    // Saved before these areas existed: two areas, at the places of 1.4.0.
+    const two = layoutSlide(slide(p, [text('title', 'x'), text('meta', 'x')], { cover: undefined }), ctx), [t0, m0] = two.slide.elements;
+    assert.deepEqual(Object.keys(two.areas), ['title', 'meta']); assert.equal(m0.y - t0.y - t0.h, T.space.title);
+  }
   const eq = (k) => layoutSlide(slide('equation', [text('title', 't'), math('equation', 'x'.repeat(k))]), ctx);
   assert.equal(eq(20).slide.elements[1].style.fontSize, T.fit.equation.steps[0]);
   assert.equal(eq(78).slide.elements[1].style.fontSize, T.fit.equation.steps[1]);
