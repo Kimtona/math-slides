@@ -69,7 +69,7 @@ A local 16:9 slide editor, no account needed. App menus are in Korean; slash com
 
 **📐 Layouts that keep themselves tidy.** Pick a layout (`/` on an empty spot, or `/two-column` in a text box), fill in the content, and sizes, margins and alignment follow. Drag content between areas, change proportions, or take any element out and place it freely. Marks on a picture or table move with it.
 
-**🖌 One design for the whole deck.** Font, text size, margins, line spacing, accent color and page numbers in one popover, undone in one step.
+**🖌 One design, nothing to set up.** Every new presentation has the same font, type scale, margins, line spacing, accent color and page numbers. Any text, shape or table can still be styled by hand.
 
 📖 [User guide (Korean)](docs/USER_GUIDE.md)
 

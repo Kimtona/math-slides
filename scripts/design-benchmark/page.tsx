@@ -4,7 +4,7 @@ import { useStore } from '../../src/store/store';
 import { SlideView } from '../../src/render/ElementView';
 import { createDomMeasurer } from '../../src/render/measureLayout';
 import { applyLayout, layoutSlide } from '../../src/model/layout/engine';
-import { DEFAULT_DESIGN } from '../../src/model/design';
+import { newDeckDesign, tokensOf } from '../../src/model/design';
 import { buildPptx } from '../../src/export/pptx';
 import { ASSETS, SAMPLES, autoSlide, deckOf, legacySlide } from './content';
 
@@ -12,7 +12,8 @@ import { ASSETS, SAMPLES, autoSlide, deckOf, legacySlide } from './content';
 await Promise.all(['400 20px NanumSquare', '700 20px NanumSquare', '800 20px NanumSquare'].map((f) => document.fonts.load(f, '가A')));
 await document.fonts.ready;
 const measurer = createDomMeasurer();
-const ctx = { measure: measurer.forFont(), assets: ASSETS };
+const tokens = tokensOf({ design: newDeckDesign() }); // what a new presentation looks like
+const ctx = { measure: measurer.forFont(), assets: ASSETS, tokens };
 const auto = applyLayout(deckOf(SAMPLES.map(autoSlide)), ctx);
 const stable = applyLayout(auto, ctx) === auto; // laying out a finished deck again must change nothing
 const issues = Object.fromEntries(auto.slides.map((s) => [s.id, layoutSlide(s, ctx).issues]));
@@ -40,7 +41,7 @@ await new Promise((r) => setTimeout(r, 300));
 await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
 const pptx = [...new Uint8Array(await (await buildPptx(auto, ASSETS, document.getElementById('root')!)).arrayBuffer())];
 Object.assign(window, { pptx, benchmark: {
-  samples: SAMPLES.map(({ id, name, preset, expectOverflow }) => ({ id, name, preset, expectOverflow: !!expectOverflow })), stable, issues, tokens: DEFAULT_DESIGN,
+  samples: SAMPLES.map(({ id, name, preset, expectOverflow }) => ({ id, name, preset, expectOverflow: !!expectOverflow })), stable, issues, tokens,
   slots: Object.fromEntries(auto.slides.flatMap((s) => s.elements.map((e) => [e.id, e.slot?.area]))),
   auto: Object.fromEntries(SAMPLES.map((s) => [s.id, inspect(s.id)])), legacy: Object.fromEntries(SAMPLES.map((s) => [s.id, inspect(`legacy-${s.id}`)])),
 } });

@@ -70,11 +70,12 @@ export const SAMPLES: Sample[] = [
   { id: '14-finish', name: '마무리', preset: 'finish', title: '감사합니다', parts: [{ area: 'meta', doc: doc(p('질문을 환영합니다'), p('researcher@example.edu')) }] },
   // ---------- stress ----------
   { id: 's1-long-title', name: '극단: 두 줄 제목', preset: 'content', stress: true, title: 'Residual Policy Learning with Real-World Dynamics Correction for High-Speed Autonomous Racing on Small-Scale Vehicles', parts: [{ area: 'body', doc: doc(ul('긴 영어 제목은 두 줄까지 허용하고, 넘으면 한 단계씩 줄인다', '본문은 제목 높이에 맞춰 자동으로 내려간다', '본문 글자 크기는 그대로 유지된다')) }] },
-  { id: 's2-dense', name: '극단: 넘치는 본문', preset: 'content', stress: true, expectOverflow: true, title: '실험 설정', parts: [{ area: 'body', doc: doc(ul(
+  { id: 's2-dense', name: '극단: 빽빽한 본문', preset: 'content', stress: true, title: '실험 설정', parts: [{ area: 'body', doc: doc(ul(
     ['**하드웨어**', ['1/10 크기 차량, Jetson Orin NX', '2D LiDAR 40 Hz, IMU 200 Hz', '최대 속도 7 m/s']],
     ['**학습**', ['PPO, 환경 4,096개, 2억 스텝', '학습률 3e-4, 할인율 0.99', '시드 5개']],
     ['**평가**', ['트랙 3종, 각 30회 주행', '성공 기준: 충돌 없이 3바퀴', '사람 조종자 기록과 비교']],
     ['**기준 방법**', ['행동 복제, PPO, PPO + 무작위화']])) }] },
+  { id: 's2b-overflow', name: '극단: 넘치는 본문', preset: 'content', stress: true, expectOverflow: true, title: '구현 세부 사항', parts: [{ area: 'body', doc: doc(ul(...Array.from({ length: 16 }, (_, i) => `항목 ${i + 1}: 한 장에 담기에는 많은 내용`))) }] },
   { id: 's3-tall', name: '극단: 세로로 긴 그림', preset: 'image-right', stress: true, title: '네트워크 구조', parts: [
     { area: 'body', doc: doc(ul('LiDAR 스캔은 1차원 합성곱으로 요약한다', '속도와 조향 이력은 마지막 층에서 결합한다', '전체 매개변수는 약 21만 개다')) },
     { area: 'media', image: 'tall', caption: '그림 4. 잔차 정책 네트워크' }] },

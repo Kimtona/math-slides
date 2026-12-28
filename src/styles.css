@@ -313,27 +313,6 @@ kbd { font-family: var(--ui-font); font-size: 11px; background: #f1f3f5; border:
 .area-add:hover { border-color: var(--accent); color: var(--accent); }
 .area-hint.pill { font-size: 14px; line-height: 20px; cursor: pointer; opacity: .75; }
 .area-hint.pill:hover { opacity: 1; color: var(--accent); }
-/* Design popover (whole presentation). */
-.design-label { color: var(--text, #1f2328); font-size: 13px; }
-.design-panel { width: 316px; padding: 8px 8px 6px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
-.design-row { display: flex; align-items: center; gap: 10px; }
-.design-name { width: 66px; flex: none; color: var(--muted); font-size: 12px; }
-.segments, .design-fonts { flex: 1; display: flex; background: #f1f3f5; border-radius: 7px; padding: 2px; }
-.segments button, .design-fonts button { flex: 1; border: 0; background: none; border-radius: 5px; padding: 5px 4px; font-size: 12.5px; cursor: pointer; color: inherit; white-space: nowrap; }
-.design-fonts { flex-direction: column; }
-.design-fonts button { text-align: left; padding: 5px 10px; font-size: 14px; }
-.segments button:hover, .design-fonts button:hover { background: #e6e9ec; }
-.segments button.on, .design-fonts button.on { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-.accents { flex: 1; display: flex; justify-content: space-between; }
-.accents button { width: 21px; height: 21px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; }
-.accents button.on { outline: 2px solid var(--accent); outline-offset: 2px; }
-.accents .more { background: #eef0f2; color: #57606a; font-size: 14px; line-height: 1; }
-.design-palette { border-top: 1px solid var(--line); padding-top: 8px; }
-.design-note, .design-foot { font-size: 11.5px; color: var(--muted); }
-.design-foot { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
-.design-adopt p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-.link-btn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; white-space: nowrap; }
-.link-btn:hover { text-decoration: underline; }
 
 /* Marks linked to a picture, table or text (editor only). */
 .link-badge { position: absolute; padding: 0; border: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #fff; color: #7b8794; box-shadow: 0 0 0 1px rgba(0,0,0,.12); opacity: 0; transition: opacity .12s; pointer-events: none; }

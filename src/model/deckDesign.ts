@@ -19,7 +19,7 @@ export const themeOf = (deck: Deck): DeckTheme => ({
   design: deck.design ?? newDeckDesign(), ...(deck.fontFamily ? { fontFamily: deck.fontFamily } : {}), ...(deck.themeColor ? { themeColor: deck.themeColor } : {}),
 });
 
-/** The one way a design gets onto a deck: the Design popover uses it, and a saved personal theme can use it later. Fonts, colors and sizes set by hand on some text stay. */
+/** The one way another design gets onto a deck (nothing in the UI does it now; a saved personal theme can use it later). Fonts, colors and sizes set by hand on some text stay. */
 export function withTheme(deck: Deck, theme: DeckTheme): Deck {
   const { fontFamily: _f, themeColor: _t, ...rest } = deck;
   const font = theme.fontFamily && theme.fontFamily !== DEFAULT_FONT ? theme.fontFamily : undefined;
@@ -35,16 +35,6 @@ function withoutBoxFonts(s: Slide): Slide {
     if ((e.type === 'shape' || e.type === 'table') && e.textStyle?.fontFamily) { const { fontFamily: _, ...textStyle } = e.textStyle; return { ...e, textStyle } as SlideElement; }
     return e;
   }) };
-}
-
-/** Number of texts whose font the user picked for just that part. */
-export function ownFontCount(deck: Deck): number {
-  let n = 0;
-  const walk = (d?: PMNode) => { if (!d) return; if (d.marks?.some((m) => m.type === 'textStyle' && m.attrs?.fontFamily)) n++; d.content?.forEach(walk); };
-  for (const s of deck.slides) for (const e of s.elements) {
-    if (e.type === 'text' || e.type === 'shape') walk(e.doc); else if (e.type === 'table') e.rows.forEach((r) => r.forEach((c) => walk(c.doc)));
-  }
-  return n;
 }
 
 // ---------- # headings ----------

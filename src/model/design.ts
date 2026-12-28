@@ -87,7 +87,7 @@ const CLASSIC: DesignTokens = {
   },
 };
 
-// ---------- the user's choices for a whole deck ----------
+// ---------- variations stored with a deck (no UI: new presentations always get newDeckDesign) ----------
 
 const SCALE = { small: 0.9, large: 1.125 };
 const scaled = (t: DesignTokens, k: number): DesignTokens => {
@@ -115,11 +115,6 @@ const spaced = (t: DesignTokens, { line, para }: { line: number; para: number })
 };
 
 export const DEFAULT_ACCENT = ACCENT;
-/** Colors offered in the Design popover; any other color can be chosen too. */
-export const ACCENTS = [
-  { name: '파랑', hex: ACCENT }, { name: '남색', hex: '#3B3F8F' }, { name: '청록', hex: '#0F6B6B' }, { name: '초록', hex: '#2B6B3F' },
-  { name: '버건디', hex: '#8C2F45' }, { name: '주황', hex: '#A84B14' }, { name: '보라', hex: '#6B3FA0' }, { name: '먹색', hex: '#3A424C' },
-] as const;
 
 const accented = (t: DesignTokens, accent: string): DesignTokens => {
   const tint = accentTint(accent), ink = readableOn(accent, tint);
@@ -161,14 +156,17 @@ export function tokensOf(deck: Pick<Deck, 'design'>): DesignTokens {
   return t;
 }
 
-/** Design of a new presentation: the standard one; sizes the user configured in config.txt win. */
+/**
+ * The one design of new presentations: normal sizes and margins, tight lines, navy accent, "3/12". Written into the deck, so files that
+ * were saved with other choices (or none) keep theirs. Sizes the user configured in config.txt win.
+ */
 export function newDeckDesign(): DeckDesign {
   const c = getConfig();
   const sizes = {
     ...(c.heading1 !== TYPOGRAPHY.h1 ? { deckTitle: c.heading1 } : {}), ...(c.heading2 !== TYPOGRAPHY.h2 ? { title: c.heading2 } : {}),
     ...(c.heading3 !== TYPOGRAPHY.h3 ? { heading: c.heading3 } : {}), ...(c.bodySize !== TYPOGRAPHY.body ? { body: c.bodySize } : {}),
   };
-  return { base: 'academic', ...(Object.keys(sizes).length ? { sizes } : {}) };
+  return { base: 'academic', spacing: 'tight', ...(Object.keys(sizes).length ? { sizes } : {}) };
 }
 
 /** Design an older presentation gets with its first layout slide: the sizes its slides are made with. */

@@ -129,8 +129,16 @@ const sel = (...ids) => run(`store.getState().select(${JSON.stringify(ids)})`);
 const KEY = { Enter: 13, Escape: 27 };
 const press = async (k) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: KEY[k], ...(k === 'Enter' ? { text: '\r' } : {}) }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: KEY[k] }); await pause(150); };
 const deck = () => evaluate('store.getState().deck');
-const open = async () => { await run('store.getState().select([])'); if (!await evaluate(`!!document.querySelector('.design-panel')`)) await click('.design-btn button'); await until(() => evaluate(`!!document.querySelector('.design-panel')`), 'design popover'); };
-const choose = async (what) => { await open(); await click(`[data-design="${what}"]`); await pause(250); };
+/** There is no design UI: another design (from a saved file, later a personal theme) comes through the store. */
+const choose = async (what) => {
+  const [k, v] = what.split(':');
+  await run(`(async () => { const st = store.getState(), dd = await import('/src/model/deckDesign.ts'), t = dd.themeOf(st.deck), k = '${k}', v = ${v === undefined || v === 'normal' ? 'undefined' : `'${v}'`};
+    if (k === 'font') st.applyTheme({ ...t, fontFamily: v }); else if (k === 'font-all') (await import('/src/ui/textFormat.ts')).setDeckFont(st.deck.fontFamily); else if (k === 'adopt') st.adoptDesign();
+    else if (k === 'reset') st.applyTheme({ ...t, design: (await import('/src/model/design.ts')).newDeckDesign(), fontFamily: undefined }); else st.applyTheme({ ...t, design: { ...t.design, [k]: v } }); })()`);
+  await run('store.getState().select([])'); await pause(150);
+};
+/** Nothing on the slide's toolbar asks about the design; layout, Theme and background are there. */
+const noDesignUi = async () => { await run('store.getState().select([])'); assert.equal(await evaluate(`!!document.querySelector('.design-btn, .design-panel, [data-design]') || [...document.querySelectorAll('button')].some((b) => /디자인/.test(b.textContent + b.title))`), false); const bar = await evaluate(`document.querySelector('.propsbar').textContent`); for (const w of ['레이아웃', 'Theme', '배경색']) assert.ok(bar.includes(w), w); };
 const el = (dk, id) => dk.slides.flatMap((s) => s.elements).find((e) => e.id === id);
 const goId = (id) => run(`store.getState().goToSlide('${id}')`);
 const heading = (dk, id) => el(dk, id).doc.content.find((p) => p.attrs?.heading)?.attrs;
@@ -162,17 +170,17 @@ try {
   assert.equal(part(d0).background, '#EEF3FA'); assert.equal(part(d0).layout.preset, 'section'); await goId('sub-s1'); await shot('30-part'); assert.equal(await evaluate(`document.querySelectorAll('.area-hint').length`), 0);
 
   // --- every choice: the whole presentation, one undo step, back to exactly the same deck ---
-  await goId(two); await open(); await shot('31-popover');
+  await goId(two); await noDesignUi(); await shot('31-no-popover'); assert.deepEqual(d0.design, { base: 'academic', spacing: 'tight' });
   const free = (dk) => JSON.stringify(dk.slides.find((s) => s.id === 'free'));
-  for (const what of ['scale:small', 'scale:large', 'margins:narrow', 'margins:wide', 'spacing:tight', 'spacing:loose']) {
-    const n = await past(); await choose(what); const d1 = await deck(); assert.equal(await past(), n + 1, what); assert.equal(d1.design[what.split(':')[0]], what.split(':')[1]);
+  for (const what of ['scale:small', 'scale:large', 'margins:narrow', 'margins:wide', 'spacing:normal', 'spacing:loose']) {
+    const n = await past(); await choose(what); const d1 = await deck(); assert.equal(await past(), n + 1, what); assert.equal(d1.design[what.split(':')[0]] ?? 'normal', what.split(':')[1]);
     for (const id of ['t', 'b', 'b2']) assert.notDeepEqual([el(d1, id).x, el(d1, id).style], [el(d0, id).x, el(d0, id).style].map((v, i) => (id === 't' && what.startsWith('spacing') ? null : v)), `${what} ${id}`);
     assert.equal(el(d1, 'a').style.fontSize, 30, 'size set by hand'); assert.equal(el(d1, 'bh').style.color, '#2CA02C', 'color set by hand'); assert.equal(free(d1), free(d0), 'free slides stay');
     for (const id of [two, pic, tocId, 'sub-s1']) { await goId(id); await fits(`${what} ${id}`); } near(await rel(), r0, what + ': linked mark');
     await run('store.getState().undo()'); assert.deepEqual(await deck(), d0, what + ': undo restores everything'); await goId(two);
   }
   // Accent: headings, # lines, Part slides and their background together.
-  { const n = await past(); await open(); await click('[aria-label="강조색 버건디"]'); const d1 = await deck(); assert.equal(await past(), n + 1);
+  { const n = await past(); await choose('accent:#8C2F45'); const d1 = await deck(); assert.equal(await past(), n + 1);
     assert.deepEqual([el(d1, 'ah').style.color, heading(d1, 'b2').heading.color, part(d1).elements[0].style.color, el(d1, 'bh').style.color], ['#8C2F45', '#8C2F45', '#8C2F45', '#2CA02C']); assert.notEqual(part(d1).background, '#EEF3FA'); assert.equal(el(d1, 'b2').doc.content[1].content[1].marks[0].attrs.color, '#D62728', 'word colored by hand');
     await shot('32-accent'); await goId('sub-s1'); await shot('33-accent-part'); await run(`store.getState().addSlide(); store.getState().setLayout('section')`); assert.equal((await cur()).background, part(d1).background, 'new section slides too'); await run(`store.getState().setLayout('content')`); assert.equal((await cur()).background.toUpperCase(), '#FFFFFF');
     await run('store.getState().undo(); store.getState().undo(); store.getState().undo(); store.getState().undo()'); assert.deepEqual(await deck(), d0); }
@@ -182,15 +190,22 @@ try {
   // Page numbers.
   await choose('pageNumber:number'); assert.equal(await evaluate(`document.querySelector('.slide.editable .footer-num').textContent`), String((await deck()).slides.findIndex((s) => s.id === pic) + 1)); await choose('pageNumber:none'); assert.equal(await evaluate(`document.querySelectorAll('.footer-num').length`), 0);
   // Everything together, then back with one click.
-  for (const w of ['scale:large', 'margins:wide', 'spacing:loose']) await choose(w); await click('[aria-label="강조색 청록"]'); await goId(pic); await fits('all'); await shot('34-all-changed');
+  for (const w of ['scale:large', 'margins:wide', 'spacing:loose']) await choose(w); await choose('accent:#0F6B6B'); await goId(pic); await fits('all'); await shot('34-all-changed');
   // PPTX and print read the same values.
   await run(`store.setState({ exportMode: 'print' })`); await pause(400); assert.equal(await evaluate(`getComputedStyle(document.querySelector('#print-root [data-el-id="b2"] p')).color`), 'rgb(15, 107, 107)'); await run(`store.setState({ exportMode: null })`);
-  await settled(); await pause(300); const saved = await deck(); await quit(); await launch(); await until(async () => JSON.stringify(await deck()) === JSON.stringify(saved), 'restart: identical deck once the fonts are there'); await choose('reset'); { const d1 = await deck(); assert.deepEqual(d1.design, { base: 'academic' }); assert.deepEqual(d1.slides.map((s) => s.elements), d0.slides.map((s) => s.elements), 'reset = the approved design again'); }
+  await settled(); await pause(300); const saved = await deck(); await quit(); await launch(); await until(async () => JSON.stringify(await deck()) === JSON.stringify(saved), 'restart: identical deck once the fonts are there'); await choose('reset'); { const d1 = await deck(); assert.deepEqual(d1.design, { base: 'academic', spacing: 'tight' }); assert.deepEqual(d1.slides.map((s) => s.elements), d0.slides.map((s) => s.elements), 'reset = the approved design again'); }
 
   // --- a presentation made before the design: nothing changes until the user asks ---
   await run(`(() => { const b = defaults.initialDeck(), toc = defaults.newTocSlide(); toc.elements[1].doc = { type: 'doc', content: [{ type: 'orderedList', attrs: { start: 1 }, content: [{ type: 'listItem', attrs: { sectionId: 'x' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '배경' }] }] }] }] }; b.slides.push(toc, { ...defaults.newContentSlide(), id: 'c' }); store.getState().loadDeck(b, {}); store.getState().commit((d) => { d.slides[0].notes = 'x'; d.slides = [...d.slides]; }); })()`);
   const o0 = await deck(); assert.equal(o0.design, undefined); assert.ok(o0.slides.every((s) => !s.layout)); assert.equal(o0.slides.find((s) => s.kind === 'subtitle').elements[0].style.fontSize, 80);
-  await open(); assert.equal(await evaluate(`!!document.querySelector('[data-design="scale:large"]')`), false); await shot('35-old-deck'); await choose('adopt'); const o1 = await deck(); assert.equal(o1.slides.find((s) => s.kind === 'subtitle').layout.preset, 'section'); assert.equal(o1.slides.find((s) => s.kind === 'toc').layout.preset, 'toc'); assert.deepEqual(o1.slides.find((s) => s.id === 'c'), o0.slides.find((s) => s.id === 'c')); assert.ok(await evaluate(`!!document.querySelector('[data-design="scale:large"]')`)); await run('store.getState().undo()'); assert.deepEqual(await deck(), o0);
+  await noDesignUi(); await shot('35-old-deck'); await choose('adopt'); const o1 = await deck(); assert.equal(o1.slides.find((s) => s.kind === 'subtitle').layout.preset, 'section'); assert.equal(o1.slides.find((s) => s.kind === 'toc').layout.preset, 'toc'); assert.deepEqual(o1.slides.find((s) => s.id === 'c'), o0.slides.find((s) => s.id === 'c')); await run('store.getState().undo()'); assert.deepEqual(await deck(), o0);
+  // A file saved with its own design opens, is edited and is saved with exactly that design; text added to it follows it.
+  for (const own of [{ base: 'academic' }, { base: 'academic', spacing: 'loose', scale: 'large', accent: '#8C2F45', pageNumber: 'none' }]) {
+    await run(`(async () => { const { newPresentation, newLayoutSlide } = await import('/src/model/layout/slides.ts'); const b = { ...newPresentation(), design: ${JSON.stringify(own)}, fontFamily: 'Pretendard' }; b.slides = [...b.slides, newLayoutSlide('content')]; store.getState().loadDeck(b, {}); store.getState().goToSlide(b.slides[1].id); })()`);
+    await run(`store.getState().addElements([${text('own', 'body', 0, '본문')}]); store.getState().addSlide()`); const f = await deck(); assert.deepEqual([f.design, f.fontFamily], [own, 'Pretendard']);
+    assert.deepEqual([el(f, 'own').style.lineHeight, el(f, 'own').style.fontSize], own.scale ? [1.62, 27] : [1.45, 24]);
+  }
+  await run(`store.getState().loadDeck(${JSON.stringify(o0)}, {})`);
   // A long presentation changes quickly.
   await run(`(() => { const st = store.getState(); st.adoptDesign(); st.commit((d) => { for (let i = 0; i < 100; i++) d.slides.push({ ...defaults.newSlide(), layout: { preset: 'content' }, elements: [{ ...defaults.newText(0, 0, { doc: defaults.textDoc('제목 ' + i) }), slot: { area: 'title', order: 0 } }, { ...defaults.newText(0, 0, { doc: defaults.textDoc('내용 ' + i, '둘째 줄') }), slot: { area: 'body', order: 0 } }] }); }); })()`);
   const ms = await evaluate(`(() => { const t = performance.now(), st = store.getState(); st.applyTheme({ design: { ...st.deck.design, scale: 'large' } }); return Math.round(performance.now() - t); })()`); console.log(`100 slides restyled in ${ms} ms`); assert.ok(ms < 3000);

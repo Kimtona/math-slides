@@ -112,14 +112,14 @@ The user keeps the packaged MathSlides pinned in the Dock and uses it for real w
 
 ## Auto Layout and Design System (branch `feature/auto-layout`, not released)
 
-Done: 1 engine and tokens, 2 layouts in the editor, 3 direct manipulation, 4 object anchoring, 5 design of the whole deck, 6 research layouts, overflow, export consistency. User guide: `docs/USER_GUIDE.md`.
+Done: 1 engine and tokens, 2 layouts in the editor, 3 direct manipulation, 4 object anchoring, 5 design of the whole deck (its popover was removed again before the release), 6 research layouts, overflow, export consistency. User guide: `docs/USER_GUIDE.md`.
 
 - `Slide.layout` + `ElementBase.slot`: the engine (`src/model/layout/engine.ts`, pure) writes ordinary `x/y/w/h`, `style`, `cols`. Without them nothing is touched. Everything runs in `layoutDeck` (`src/store/layout.ts`) after each edit, inside the same undo step.
 - `ElementBase.anchor` (`src/model/anchor.ts`): marks follow a picture, table or text.
-- `Deck.design` (`src/model/design.ts` tokens, `src/model/deckDesign.ts` everything else that follows them): scale, margins, spacing, accent, page number. Absent = the approved standard. `base: 'classic'` or no design = older deck, unchanged until the user presses 디자인 적용 (`adoptDesign`).
+- `Deck.design` (`src/model/design.ts` tokens, `src/model/deckDesign.ts` everything else that follows them): scale, margins, spacing, accent, page number. **There is no UI for it on purpose**: every new deck gets `newDeckDesign()` (normal sizes and margins, `spacing: 'tight'`, navy, 3/12) written into the file; a deck saved with other values, or `{ base: 'academic' }` without spacing, keeps its look. `base: 'classic'` or no design = older deck, never changed (`adoptDesign` exists, but nothing calls it).
 - Styles set by hand win: `styleOverrides` on boxes, marks on words, `heading.own` on # lines, own slide backgrounds.
 - Part n and References slides get the `section` / `content` layout from the design (`placeGenerated`); their layout cannot be changed by hand.
-- `DeckTheme` (`themeOf(deck)` / `withTheme(deck, theme)`) is the complete look of a deck as one value and the only way the Design popover changes it. Saved personal themes (Slide Library) should store and apply exactly this value.
+- `DeckTheme` (`themeOf(deck)` / `withTheme(deck, theme)`) is the complete look of a deck as one value and the only way to change it (`applyTheme`; no UI at present). Saved personal themes (Slide Library) should store and apply exactly this value.
 
 - Phase 6: presets `code` and the conclusion of `compare` (`hug`: it follows the texts instead of sitting at the bottom); titles get `style.balance` (CSS `text-wrap: balance`; the PPTX gets the same breaks as soft breaks, because PowerPoint measures text differently).
 - Overflow: `density: 'compact'` or `splitSlide` (`src/model/layout/split.ts`, pure). Units = paragraphs, list items, code lines, pictures, whole tables; `staysWith` keeps headings, equations and their sentences together; marks go with what they point at. Body text is never shrunk automatically.

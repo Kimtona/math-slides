@@ -94,7 +94,7 @@ const slide = (preset, ...els) => run(`(() => { const st = store.getState(); st.
 try {
   await launch();
   // --- a little too much: compact solves it ---
-  await slide('content', T('title', '실험 조건'), T('body', ...lines(13)));
+  await slide('content', T('title', '실험 조건'), T('body', ...lines(15)));
   assert.equal(await count('.overflow-bar'), 1); assert.equal(await evaluate(`document.querySelector('.overflow-bar .best').dataset.relief`), 'compact');
   await shot('40-overflow-bar');
   await click('[data-relief="compact"]');

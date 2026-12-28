@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const server = await createServer({ root, configLoader: 'runner', cacheDir: makeTempDir('mathslides-vite-'), server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
 try {
   const load = (p) => server.ssrLoadModule(p);
-  const { ACCENTS, DEFAULT_DESIGN, tokensOf } = await load('/src/model/design.ts');
+  const { DEFAULT_DESIGN, newDeckDesign, tokensOf } = await load('/src/model/design.ts');
   const { accentTint, contrast } = await load('/src/model/colors.ts');
   const dd = await load('/src/model/deckDesign.ts'), d = await load('/src/model/defaults.ts');
   const { layoutDeck } = await load('/src/store/layout.ts'), { reconcileStructure } = await load('/src/model/structure.ts');
@@ -20,6 +20,9 @@ try {
   // The approved design is what you get without any choice.
   assert.deepEqual(T({}), DEFAULT_DESIGN); assert.deepEqual(T({ accent: '#1f4e8c' }), DEFAULT_DESIGN);
   assert.deepEqual([DEFAULT_DESIGN.text.body.size, DEFAULT_DESIGN.text.title.size, DEFAULT_DESIGN.space.marginX, DEFAULT_DESIGN.color.sectionBackground], [24, 40, 64, '#EEF3FA']);
+  // New presentations: that design with tight lines. Saved ones without the choice keep the wider lines they were made with.
+  assert.deepEqual(newDeckDesign(), { base: 'academic', spacing: 'tight' }); assert.deepEqual(newPresentation().design, newDeckDesign()); assert.equal(newPresentation().fontFamily, undefined);
+  { const n = tokensOf({ design: newDeckDesign() }); assert.deepEqual([n.text.body.size, n.text.body.lineHeight, n.text.body.paraGap, n.text.title.lineHeight], [24, 1.31, 0.32, 1.25]); assert.deepEqual([n.space, n.color, n.caption], [DEFAULT_DESIGN.space, DEFAULT_DESIGN.color, DEFAULT_DESIGN.caption]); }
   // Sizes: order of the steps is kept; margins and spacing do not touch sizes.
   for (const scale of ['small', 'large']) { const t = T({ scale }), s = (r) => t.text[r].size; assert.ok(s('deckTitle') > s('section') && s('section') > s('title') && s('title') > s('heading') && s('heading') > s('body') && s('body') > t.table.size && t.table.size > t.caption.size); assert.equal(t.fit.title.steps[0], s('title')); assert.equal(t.fit.equation.steps[0], s('equation')); }
   assert.deepEqual([T({ scale: 'small' }).text.body.size, T({ scale: 'large' }).text.body.size], [22, 27]);
@@ -27,7 +30,7 @@ try {
   assert.deepEqual(T({ scale: 'from-a-newer-version', margins: 'x' }), DEFAULT_DESIGN, 'unknown values change nothing');
   assert.equal(T({ sizes: { body: 30 }, scale: 'large' }).text.body.size, 34, 'sizes from config.txt are scaled too');
   // Accent: readable as text on white and on its own tint, whatever is picked.
-  for (const hex of [...ACCENTS.map((a) => a.hex), '#FACC15', '#A3E635', '#FFFFFF', '#000000', '#06B6D4']) { const t = T({ accent: hex }); assert.ok(contrast(t.text.heading.color, t.color.sectionBackground) >= 4.5, hex); assert.ok(contrast(t.color.sectionBackground, '#FFFFFF') < 1.25, hex + ' light background'); assert.equal(t.text.section.color, t.text.heading.color); assert.equal(t.text.body.color, DEFAULT_DESIGN.text.body.color); }
+  for (const hex of ['#1F4E8C', '#3B3F8F', '#0F6B6B', '#2B6B3F', '#8C2F45', '#A84B14', '#6B3FA0', '#3A424C', '#FACC15', '#A3E635', '#FFFFFF', '#000000', '#06B6D4']) { const t = T({ accent: hex }); assert.ok(contrast(t.text.heading.color, t.color.sectionBackground) >= 4.5, hex); assert.ok(contrast(t.color.sectionBackground, '#FFFFFF') < 1.25, hex + ' light background'); assert.equal(t.text.section.color, t.text.heading.color); assert.equal(t.text.body.color, DEFAULT_DESIGN.text.body.color); }
   assert.ok(contrast(accentTint('#1F4E8C'), '#EEF3FA') < 1.02);
 
   // A deck in the design: Part n and References follow it, # lines too.

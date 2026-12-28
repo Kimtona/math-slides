@@ -162,7 +162,7 @@ export function activeTextFont(el: TextElement, editing: boolean): SlideFont | n
   return values.size > 1 ? null : [...values][0] ?? deck;
 }
 
-/** "Apply this font to all text in the presentation": sets the deck font and clears every per-range font override. */
+/** One font for all text in the presentation (no button for it: new decks are in the default font, saved ones keep theirs): sets the deck font and clears every per-range font override. */
 export function setDeckFont(font: SlideFont) {
   useStore.getState().commit((d) => {
     if (font === DEFAULT_FONT) delete d.fontFamily;
