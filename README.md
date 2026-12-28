@@ -67,6 +67,12 @@ Free · No account · Apple Silicon (M1+) · macOS 13+
 
 A local 16:9 slide editor, no account needed. App menus are in Korean; slash commands, LaTeX and shortcuts are language-independent.
 
+**📐 Layouts that keep themselves tidy.** Pick a layout (`/` on an empty spot, or `/two-column` in a text box), fill in the content, and sizes, margins and alignment follow. Drag content between areas, change proportions, or take any element out and place it freely. Marks on a picture or table move with it.
+
+**🖌 One design for the whole deck.** Font, text size, margins, line spacing, accent color and page numbers in one popover, undone in one step.
+
+📖 [User guide (Korean)](docs/USER_GUIDE.md)
+
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/readme/showcase-equations.png" alt="Slide 'The forward process' with a Definition block, a Remark block, two display equations and a callout"><br><b>🧮 LaTeX &amp; Structured Blocks</b><br>Live vector equations plus Theorem, Definition and callout blocks.</td>
@@ -87,10 +93,11 @@ A local 16:9 slide editor, no account needed. App menus are in Korean; slash com
 <details>
 <summary>🔍 More features</summary>
 
-- 📝 **Text:** `#` `##` `###` `####` set sizes 80 / 50 / 30 / 25; bold, italic, underline, strike, text colors, 6 highlights, inline code, links (`⌘K` or a typed URL), `Tab` / `Shift + Tab` to indent lists, `\| ` for a quote. Font size can also be set per paragraph, word or selection.
+- 📝 **Text:** `#` `##` `###` `####` make headings in the sizes of the deck's design (64 / 40 / 28 / 24; decks from before 1.4 keep 80 / 50 / 30 / 25); bold, italic, underline, strike, text colors, 6 highlights, inline code, links (`⌘K` or a typed URL), `Tab` / `Shift + Tab` to indent lists, `\| ` for a quote. Font size can also be set per paragraph, word or selection.
 - 🖼 **Images and tables:** drag-and-drop or paste images; crop, corner radius, and an optional caption on images and tables. Code blocks support Plain Text / Python / C / Bash.
-- 🔷 **Shapes:** rectangle, rounded rectangle, ellipse, line, arrow, block arrow (double-click to type in a shape), plus emoji with 10 quick emojis and a searchable picker.
-- 📐 **Layout:** alignment guides and snap, align / distribute, z-order, duplicate, nudge. Math has a symbol palette and favorites, and you can color individual symbols of an equation (drag over them, or Shift+← / → from the caret next to it, then use the Text Color palette).
+- 🔷 **Shapes:** rectangle, rounded rectangle, ellipse, line, arrow, block arrow (double-click to type in a shape; long text is fitted down to 16 px), plus emoji with 10 quick emojis and a searchable picker.
+- 🧩 **Too much on a slide?** Body text is never shrunk behind your back: choose the compact view, or split the slide. Pictures keep their captions and marks, equations the sentences around them.
+- 📐 **Free placement:** alignment guides and snap, align / distribute, z-order, duplicate, nudge. Math has a symbol palette and favorites, and you can color individual symbols of an equation (drag over them, or Shift+← / → from the caret next to it, then use the Text Color palette).
 - 🎨 **Style:** a background color per slide; fonts NanumSquare / Pretendard / Noto Serif KR.
 - 🎤 **Present and export:** presentation mode, PDF with vector text, editable PPTX with speaker notes ([example PDF](docs/examples/denoising-diffusion-models.pdf)).
 - 💾 **Files:** `.mslides` documents, autosave and recovery. Right-click a slide in the list to add Title, Contents or Thank-you slides.
@@ -115,6 +122,18 @@ Type `/` in a text box, then keep typing to filter. Commands marked ● only app
 | `/bullet` | Bulleted list (also `- `) |
 | `/number` | Numbered list (also `1. `) |
 
+Commands for the layout of the slide (also `/` with nothing selected, which opens a chooser with previews):
+
+| Command | Layout |
+|---|---|
+| `/title` · `/title-left` · `/section` · `/finish` | Title slides, section divider, closing slide |
+| `/toc` | Table of contents with generated section slides |
+| `/content` · `/two-column` · `/three-column` · `/two-row` | Text |
+| `/image-left` · `/image-right` · `/figure` | Picture beside text · large picture |
+| `/equation-slide` · `/code-slide` | One equation / code block with its explanation |
+| `/compare` · `/result` · `/takeaway` | Two methods and a conclusion · table or chart and a conclusion · one key message |
+| `/blank` | No layout |
+
 Extra search words: `/equation` `/latex` `/tex` `/note` `/tip` `/warning` `/theorem` `/definition` `/lemma` `/img` `/photo` `/grid` `/task` `/hr` `/ul` `/ol`.
 
 ## ⌨️ Shortcuts
@@ -134,6 +153,8 @@ Extra search words: `/equation` `/latex` `/tex` `/note` `/tip` `/warning` `/theo
 | Bring forward · send backward (to front / back) | `⌘]` · `⌘[` (add `Shift` for front / back) |
 | Quick Draw: red highlight box (over anything; `Esc` cancels) | Hold `⌥ + Shift` and drag |
 | Disable snapping · preview guides | Hold `⌥` while dragging · hold `Shift` on empty canvas |
+| Choose a layout | `/` (nothing being edited) |
+| Take an element out of the layout · do not link a mark | Hold `⌘` while dragging |
 | Present | `⌘↵` or `F5` |
 | Export PDF · PPTX | `⌘P` · `⌘E` |
 | Save · save as · open | `⌘S` · `⌘ + Shift + S` · `⌘O` |
@@ -166,7 +187,7 @@ shape-stroke-width = 1px
 image-radius-preset = 50px
 ```
 
-`font` can be NanumSquare, Pretendard or Noto Serif KR. Changes apply to new content only, and a mistake in the file is reported while your last working settings stay active.
+`font` can be NanumSquare, Pretendard or Noto Serif KR. The sizes above are the built-in ones of decks without a design; a new deck uses its design until you change a size here. Changes apply to new content only, and a mistake in the file is reported while your last working settings stay active.
 
 <sub>Building from source, tests and releases: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).</sub>
 

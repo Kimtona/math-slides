@@ -65,7 +65,7 @@ export function useShortcuts() {
       const sel = st.selection;
       if (e.key === 'Backspace' || e.key === 'Delete') return go(st.deleteSelection);
       if (mod && k === 'd') return go(duplicateSelection);
-      if (mod && k === 'a') return go(() => st.select(currentSlide().elements.map((x) => x.id)));
+      if (mod && k === 'a') return go(() => st.select(currentSlide().elements.filter((x) => !x.cropped).map((x) => x.id)));
       if (mod && (k === 'b' || k === 'i' || k === 'u') && sel.length) return go(() => toggleMark(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline'));
       if (st.linkPick && e.key === 'Escape') return go(() => useStore.setState({ linkPick: null }));
       if (st.cropEditId && (e.key === 'Escape' || e.key === 'Enter')) return go(st.exitCrop);

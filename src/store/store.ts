@@ -8,9 +8,9 @@ import { applyPreset, freeElement, slotFor } from '../model/layout/remap';
 import { isSlotted } from '../model/layout/presets';
 import { adoptDesign, hasDesign, headingFor, headingStyle, setHeadingProvider, withTheme } from '../model/deckDesign';
 import { tokensOf } from '../model/design';
-import { autoTarget, touches, withNewIds } from '../model/anchor';
+import { autoTarget, touches, withNewIds, leftBehind } from '../model/anchor';
 import { placeAt, swapPlaces, type DropTarget } from '../model/layout/drop';
-import { anchorTo, forgetLayoutInfo, layoutDeck } from './layout';
+import { anchorTo, forgetLayoutInfo, layoutDeck, splitOverflow } from './layout';
 import { plainText } from '../editor/docUtils';
 import type { Guide } from '../model/geometry';
 import { isDocEmpty, trimTrailingEmpty } from '../editor/docUtils';
@@ -101,7 +101,11 @@ export interface AppState {
   /** Puts the slide's content into a layout ('blank' = every element free). One undo step. */
   setLayout: (preset: LayoutId, slideId?: ID) => void;
   /** Starts typing in an empty area of the current slide. */
-  fillArea: (area: string, equation?: boolean) => void;
+  fillArea: (area: string, kind?: 'text' | 'equation' | 'code') => void;
+  /** One step smaller body text and spacing on a slide (the user's choice, never automatic). */
+  setCompact: (on: boolean, slideId?: ID) => void;
+  /** Moves what does not fit on a slide to new slides after it. One undo step. */
+  splitSlide: (slideId?: ID) => void;
   /** Takes the selected elements out of the layout / puts them (back) into it. */
   setFree: (ids: ID[], free: boolean) => void;
   /** Moves elements to a place in an area of the layout (one undo step). */
@@ -199,6 +203,25 @@ export const useStore = create<AppState>()((set, get) => {
   const settle = (deck: Deck, fn: Mutator): Deck =>
     layoutDeck(deck, reconcileStructure(deck, syncTitle(deck, produce(deck, fn))), get().assets, { frozen: get().cropEditId });
 
+  /** Marks whose picture, table or row an edit removed stay where they are: say so, and offer to remove them too (in the same undo step). */
+  const tellLeftBehind = (before: Deck, after: Deck) => {
+    const old = new Map(before.slides.map((s) => [s.id, s]));
+    const ids = after.slides.flatMap((s) => (old.get(s.id) ? leftBehind(old.get(s.id)!, s).map((e) => e.id) : []));
+    if (!ids.length) return;
+    flash(`연결된 대상이 삭제되어 표시 ${ids.length}개가 따로 남았습니다`, 7000, { label: '표시도 삭제', run: () => {
+      const st = get(), gone = new Set(ids);
+      if (st.editingId && gone.has(st.editingId)) st.stopEditing();
+      (get().deck === after ? st.live : st.commit)((d) => { for (const s of d.slides) if (s.elements.some((e) => gone.has(e.id))) s.elements = s.elements.filter((e) => !gone.has(e.id)); });
+      set({ selection: get().selection.filter((i) => !gone.has(i)) });
+    } });
+  };
+  /** After a crop: marks on the part that was cropped away disappear with it. */
+  const tellCropped = (before: Deck, after: Deck) => {
+    const count = (d: Deck) => findSlide(d, get().currentSlideId)?.elements.filter((e) => e.cropped).length ?? 0;
+    const n = count(after) - count(before);
+    if (n > 0) flash(`잘린 부분을 가리키던 표시 ${n}개를 숨겼습니다. 크롭을 넓히면 다시 나타납니다`, 4000);
+  };
+
   return {
     deck: deck0,
     past: [],
@@ -234,11 +257,12 @@ export const useStore = create<AppState>()((set, get) => {
       const cur = keepCurrentValid(next);
       if (gestureBase) set({ deck: next, ...cur });
       else set({ deck: next, past: [...past, deck].slice(-HISTORY_LIMIT), future: [], ...cur });
+      tellLeftBehind(deck, next);
     },
     live: (fn) => {
       const { deck } = get();
       const next = settle(deck, fn);
-      if (next !== deck) set({ deck: next, ...keepCurrentValid(next) });
+      if (next !== deck) { set({ deck: next, ...keepCurrentValid(next) }); tellLeftBehind(deck, next); }
     },
     beginGesture: () => {
       if (!get().gestureBase) set({ gestureBase: get().deck });
@@ -247,7 +271,7 @@ export const useStore = create<AppState>()((set, get) => {
       const { gestureBase, deck, past } = get();
       if (!gestureBase) return;
       if (gestureBase === deck) set({ gestureBase: null });
-      else set({ gestureBase: null, past: [...past, gestureBase].slice(-HISTORY_LIMIT), future: [] });
+      else { set({ gestureBase: null, past: [...past, gestureBase].slice(-HISTORY_LIMIT), future: [] }); tellCropped(gestureBase, deck); }
     },
     undo: () => {
       if (get().editingId) get().stopEditing();
@@ -459,13 +483,32 @@ export const useStore = create<AppState>()((set, get) => {
       });
       set({ selection: [] });
     },
-    fillArea: (area, equation = false) => {
-      const el: TextElement = { ...newText(0, 0, { doc: equation ? { type: 'doc', content: [{ type: 'mathBlock', attrs: { latex: '' } }] } : emptyDoc() }), slot: { area, order: 0 } };
+    fillArea: (area, kind = 'text') => {
+      const equation = kind === 'equation';
+      const el: TextElement = { ...newText(0, 0, { doc: equation ? { type: 'doc', content: [{ type: 'mathBlock', attrs: { latex: '' } }] } : kind === 'code' ? { type: 'doc', content: [{ type: 'codeBlock' }] } : emptyDoc() }), slot: { area, order: 0 } };
       get().addElements([el], { edit: true, caret: equation ? 'math' : 'end' });
       // The first slide's title names the project: link the new box if the linked one is gone.
       const { deck, currentSlideId } = get();
       if (area === 'title' && deck.slides[0].id === currentSlideId && deck.slides[0].kind === 'title' && !(deck.titleElementId && findElement(deck, deck.titleElementId)))
         get().live((d) => { d.titleElementId = el.id; });
+    },
+    setCompact: (on, slideId) => {
+      if (get().editingId) get().stopEditing();
+      const id = slideId ?? get().currentSlideId;
+      get().commit((d) => {
+        const l = findSlide(d as Deck, id)?.layout;
+        if (l) { if (on) l.density = 'compact'; else delete l.density; }
+      });
+    },
+    splitSlide: (slideId) => {
+      if (get().editingId) get().stopEditing();
+      if (get().cropEditId) get().exitCrop();
+      const { deck, assets } = get(), id = slideId ?? get().currentSlideId, slide = findSlide(deck, id);
+      const parts = slide && splitOverflow(deck, slide, assets);
+      if (!parts) { flash('나눌 수 있는 내용이 없습니다. 글을 줄이거나 문단을 나눠 주세요', 2600); return; }
+      get().commit((d) => { d.slides.splice(d.slides.findIndex((s) => s.id === id), 1, ...(parts as Draft<Slide>[])); });
+      set({ selection: [] });
+      flash(`슬라이드 ${parts.length}장으로 나눴습니다`, 2600);
     },
     setFree: (ids, free) => {
       if (get().editingId) get().stopEditing();
@@ -504,7 +547,7 @@ export const useStore = create<AppState>()((set, get) => {
       get().updateElements(ids, (e) => { delete e.noAutoLink; e.anchor = anchorTo(deck, slide.elements.find((x) => x.id === e.id)!, to); });
       set({ linkPick: null });
     },
-    unlink: (ids) => get().updateElements(ids, (e) => { if (e.anchor) { delete e.anchor; e.noAutoLink = true; } }),
+    unlink: (ids) => get().updateElements(ids, (e) => { if (e.anchor) { delete e.anchor; delete e.cropped; e.noAutoLink = true; } }),
     autoLink: (ids) => {
       const { deck, currentSlideId } = get();
       const slide = findSlide(deck, currentSlideId);

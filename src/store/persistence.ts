@@ -415,10 +415,20 @@ export async function restoreRecovered() {
 }
 
 // ---------- tiny toast ----------
-export function flash(msg: string, ms = 1600) {
+/** `action` = a button in the message; it closes the message. */
+export function flash(msg: string, ms = 1600, action?: { label: string; run: () => void }) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove()); // one at a time: they share a place
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
+  if (action) {
+    el.classList.add('asking');
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = action.label;
+    b.onmousedown = (e) => e.preventDefault();
+    b.onclick = () => { el.remove(); action.run(); };
+    el.append(b);
+  }
   document.body.appendChild(el);
   setTimeout(() => el.classList.add('out'), ms);
   setTimeout(() => el.remove(), ms + 500);

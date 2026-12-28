@@ -177,6 +177,8 @@ function ShapeProps({ el }: { el: ShapeElement }) {
         <span className="small-label">모서리</span>
         <NumberField value={el.radius} min={0} max={400} title="모서리 반경" onChange={(v) => upd((d) => { d.radius = v; })} />
       </>}
+      {el.doc && <Btn wide className={el.autoFit ? 'active' : ''} title={el.autoFit ? '글이 도형에 맞게 조금 작아집니다 (최소 16px). 누르면 끕니다' : '글이 도형보다 길면 조금 작게 맞춥니다 (최소 16px)'}
+        onClick={() => upd((d) => { if (d.autoFit) delete d.autoFit; else d.autoFit = shapeTextStyle(d).fontSize; })}>글자 맞춤</Btn>}
     </>
   );
 }
@@ -298,6 +300,24 @@ function ArrangeProps({ count }: { count: number }) {
   );
 }
 
+/** Marks on a part of the picture that is cropped away: they are not drawn, so this is where they can be reached. */
+function CroppedMarks({ el, slide }: { el: ImageElement; slide: Slide }) {
+  const ids = slide.elements.filter((e) => e.cropped && e.anchor?.to === el.id).map((e) => e.id);
+  if (!ids.length) return null;
+  const st = useStore.getState();
+  return (
+    <Popover title="잘린 부분을 가리키는 표시" button={<span className="small-label" data-cropped-marks={ids.length}>숨은 표시 {ids.length} ▾</span>}>
+      {(close) => (
+        <div className="menu">
+          <div className="menu-caption">크롭을 넓히면 다시 나타납니다</div>
+          <div className="menu-item" data-cropped="show" onClick={() => { st.unlink(ids); st.select(ids); close(); }}>연결을 끊고 보이기</div>
+          <div className="menu-item danger" data-cropped="delete" onClick={() => { st.commit((d) => { const s = d.slides.find((x) => x.id === slide.id)!; s.elements = s.elements.filter((e) => !ids.includes(e.id)); }); close(); }}>삭제</div>
+        </div>
+      )}
+    </Popover>
+  );
+}
+
 export function PropsBar() {
   const selection = useStore((s) => s.selection);
   const editingId = useStore((s) => s.editingId);
@@ -305,6 +325,7 @@ export function PropsBar() {
   const slideIdx = useStore((s) => s.deck.slides.findIndex((x) => x.id === s.currentSlideId));
   const total = useStore((s) => s.deck.slides.length);
   const deck = useStore((s) => s.deck);
+  const cropping = useStore((s) => !!s.cropEditId);
   const els = slide.elements.filter((e) => selection.includes(e.id));
   const one: SlideElement | undefined = els.length === 1 ? els[0] : undefined;
 
@@ -315,6 +336,7 @@ export function PropsBar() {
           <span className="small-label">슬라이드 {slideIdx + 1} / {total}</span>
           <Sep />
           <Btn wide title="이 슬라이드의 레이아웃 ( / )" onClick={() => useStore.setState({ layoutPicker: 'change' })}>레이아웃: {slide.layout ? LAYOUT_PRESETS[slide.layout.preset]?.label ?? '자유 배치' : '자유 배치'}</Btn>
+          {slide.layout?.density === 'compact' && <Btn wide className="active" title="촘촘하게 보는 중입니다. 누르면 원래 크기로 돌아갑니다" onClick={() => useStore.getState().setCompact(false)}>촘촘하게</Btn>}
           <Sep />
           <DesignButton />
           <ThemeColorButton value={themeColorOf(deck)} onChange={(c) => useStore.getState().commit((d) => { d.themeColor = c; })} />
@@ -328,7 +350,7 @@ export function PropsBar() {
       {one?.type === 'shape' && <ShapeProps el={one} />}
       {one?.type === 'table' && <TableProps el={one} editing={editingId === one.id} />}
       {one?.type === 'line' && <LineProps el={one} />}
-      {one?.type === 'image' && <ImageProps el={one} />}
+      {one?.type === 'image' && <><ImageProps el={one} />{!cropping && <CroppedMarks el={one} slide={slide} />}</>}
       {one && one.type !== 'image' && one.type !== 'table' && <CaptionButton el={one} />}
       {els.length > 1 && els.every((e) => e.type === 'text') && (
         <>

@@ -20,7 +20,7 @@ const isLine = (area: string) => area === 'title' || area === 'meta' || area.end
 /** Titles, headings and equations hold text only; the list of a table of contents stays in its area. */
 export function accepts(area: string, el: Pick<SlideElement, 'type' | 'slot'> & { role?: string }): boolean {
   if (el.type === 'text') return el.role !== 'toc' || el.slot?.area === area;
-  return (el.type === 'image' || el.type === 'table') && !isLine(area) && area !== 'equation';
+  return (el.type === 'image' || el.type === 'table') && !isLine(area) && area !== 'equation' && area !== 'code';
 }
 
 const inside = (b: Box, x: number, y: number, pad = 0) => x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;

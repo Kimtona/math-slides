@@ -10,7 +10,7 @@ import type { Deck, DeckDesign } from './types';
 
 export type TextRoleId = 'deckTitle' | 'section' | 'statement' | 'title' | 'heading' | 'toc' | 'body' | 'note' | 'equation' | 'meta';
 
-export interface RoleStyle { size: number; lineHeight: number; weight?: number; color: string; paraGap?: number }
+export interface RoleStyle { size: number; lineHeight: number; weight?: number; color: string; paraGap?: number; /** Even line lengths, no lonely last word. */ balance?: true }
 
 export interface DesignTokens {
   text: Record<TextRoleId, RoleStyle>;
@@ -36,10 +36,10 @@ const INK = '#1F2328', BODY = '#24292F', MUTED = '#5B6470', ACCENT = '#1F4E8C';
 
 export const DEFAULT_DESIGN: DesignTokens = {
   text: {
-    deckTitle: { size: 64, lineHeight: 1.2, weight: 700, color: INK },
-    section: { size: 56, lineHeight: 1.25, weight: 700, color: ACCENT },
-    statement: { size: 44, lineHeight: 1.4, weight: 700, color: INK },
-    title: { size: 40, lineHeight: 1.25, weight: 700, color: INK },
+    deckTitle: { size: 64, lineHeight: 1.2, weight: 700, color: INK, balance: true },
+    section: { size: 56, lineHeight: 1.25, weight: 700, color: ACCENT, balance: true },
+    statement: { size: 44, lineHeight: 1.4, weight: 700, color: INK, balance: true },
+    title: { size: 40, lineHeight: 1.25, weight: 700, color: INK, balance: true },
     heading: { size: 28, lineHeight: 1.35, weight: 700, color: ACCENT },
     toc: { size: 28, lineHeight: 1.4, color: BODY, paraGap: 0.7 },
     body: { size: 24, lineHeight: 1.45, color: BODY, paraGap: 0.45 },
@@ -77,7 +77,7 @@ const CLASSIC: DesignTokens = {
   ...DEFAULT_DESIGN,
   text: Object.fromEntries((Object.entries(DEFAULT_DESIGN.text) as [TextRoleId, RoleStyle][]).map(([id, r]) => {
     const h3 = TYPOGRAPHY.h3, size = { deckTitle: TYPOGRAPHY.h1, section: TYPOGRAPHY.h1, statement: TYPOGRAPHY.h2, title: TYPOGRAPHY.h2, heading: h3, toc: h3, body: h3, note: h3, equation: h3, meta: h3 }[id];
-    return [id, { size, lineHeight: id === 'toc' ? 1.6 : 1.35, color: id === 'meta' ? '#404040' : '#000000', ...(id === 'heading' ? { weight: 700 } : {}) }];
+    return [id, { size, lineHeight: id === 'toc' ? 1.6 : 1.35, color: id === 'meta' ? '#404040' : '#000000', ...(id === 'heading' ? { weight: 700 } : {}), ...(r.balance ? { balance: r.balance } : {}) }];
   })) as DesignTokens['text'],
   table: { size: TYPOGRAPHY.body, lineHeight: 1.35, color: '#000000' },
   space: { ...DEFAULT_DESIGN.space, marginTop: 40, title: 24 },

@@ -14,6 +14,7 @@ const HINT_TEXTS = new Set([TEMPLATE_TEXT.subtitle, TEMPLATE_TEXT.contentTitle, 
 const slottable = (e: SlideElement) => !e.anchor && (e.type === 'text' || e.type === 'image' || e.type === 'table');
 const isBlankText = (e: SlideElement) => e.type === 'text' && e.role !== 'toc' && (isDocEmpty(e.doc) || HINT_TEXTS.has(plainText(e.doc).trim()));
 const isMath = (e: SlideElement) => e.type === 'text' && !!e.doc.content?.length && e.doc.content.every((n) => n.type === 'mathBlock');
+const isCode = (e: SlideElement) => e.type === 'text' && !!e.doc.content?.length && e.doc.content.every((n) => n.type === 'codeBlock');
 const isMedia = (e: SlideElement) => e.type === 'image' || e.type === 'table';
 const isHeading = (area: string) => area.endsWith('-heading');
 
@@ -27,9 +28,10 @@ export function readingOrder(names: string[]): string[] {
 /** The area new content of this kind goes to: the first empty one that suits it, else the last suitable one. */
 function chooseArea(names: string[], used: Set<string>, el: SlideElement): string {
   const rest = names.filter((n) => n !== 'title' && !isHeading(n));
-  const text = rest.filter((n) => n !== 'media' && n !== 'equation');
+  const text = rest.filter((n) => n !== 'media' && n !== 'equation' && n !== 'code');
   const wish = isMedia(el) ? [...rest.filter((n) => n === 'media'), ...text.slice().reverse()]
-    : isMath(el) ? [...rest.filter((n) => n === 'equation'), ...text] : text;
+    : isMath(el) ? [...rest.filter((n) => n === 'equation'), ...text]
+    : isCode(el) ? [...rest.filter((n) => n === 'code'), ...text] : text;
   const all = wish.length ? wish : rest.length ? rest : names;
   if (isMedia(el) && names.includes('media')) return 'media';
   return all.find((n) => !used.has(n)) ?? (isMedia(el) ? all[0] : all[all.length - 1]);
@@ -89,7 +91,7 @@ export function applyPreset(slide: Slide, preset: LayoutId, colors: DesignTokens
   // The preset's own background replaces another preset's, never a color the user picked.
   const bg = (id: LayoutId | undefined) => colors[(id && LAYOUT_PRESETS[id]?.background) || 'background'];
   const plain = slide.background.toLowerCase() === bg(slide.layout?.preset).toLowerCase() || slide.background.toLowerCase() === '#ffffff';
-  const next: Slide = { ...slide, elements, layout: { preset }, background: plain ? bg(preset) : slide.background };
+  const next: Slide = { ...slide, elements, layout: { preset, ...(names.length && slide.layout?.density ? { density: slide.layout.density } : {}) }, background: plain ? bg(preset) : slide.background };
   if (!next.kind || next.kind === 'title' || next.kind === 'thanks') {
     const kind = preset === 'title' || preset === 'title-left' ? 'title' as const : preset === 'finish' ? 'thanks' as const : undefined;
     if (kind) next.kind = kind; else delete next.kind;

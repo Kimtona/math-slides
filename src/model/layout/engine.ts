@@ -1,4 +1,4 @@
-import type { Asset, Box, Deck, ID, ImageElement, PMNode, Slide, SlideElement, TableElement, TextElement } from '../types';
+import type { Asset, Box, Deck, ID, ImageElement, PMNode, ShapeElement, Slide, SlideElement, TableElement, TextElement } from '../types';
 import { SLIDE_H, SLIDE_W } from '../types';
 import { compactDesign, DEFAULT_DESIGN, type DesignTokens, type RoleStyle, type TextRoleId } from '../design';
 import { scaleCols } from '../table';
@@ -17,6 +17,8 @@ export interface Measurer {
   text: (el: TextElement, width: number) => Measured;
   table: (el: TableElement, width: number) => Measured;
   caption: (text: string, width: number, tokens: DesignTokens) => number;
+  /** Whether the text of a shape fits inside it at the size it has. */
+  shape?: (el: ShapeElement) => boolean;
 }
 export interface LayoutContext {
   measure: Measurer;
@@ -77,10 +79,10 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
   const styled = (el: TextElement, spec: AreaSpec, size?: number): TextElement => {
     const role: TextRoleId = spec.text === 'body' && isEquation(el.doc) ? 'equation' : spec.text;
     const r: RoleStyle = t.text[role];
-    const want = { fontSize: size ?? r.size, lineHeight: r.lineHeight, color: r.color, align: role === 'equation' ? 'center' : spec.align ?? 'left', fontWeight: r.weight, paraGap: r.paraGap } as const;
+    const want = { fontSize: size ?? r.size, lineHeight: r.lineHeight, color: r.color, align: role === 'equation' ? 'center' : spec.align ?? 'left', fontWeight: r.weight, paraGap: r.paraGap, balance: r.balance } as const;
     const style = { ...el.style } as Record<string, unknown>;
     for (const [k, v] of Object.entries(want)) {
-      if (el.styleOverrides?.includes(k as keyof typeof want)) continue;
+      if ((el.styleOverrides as string[] | undefined)?.includes(k)) continue;
       if (v === undefined) delete style[k]; else style[k] = v;
     }
     return { ...el, style: style as unknown as TextElement['style'] };
@@ -124,6 +126,8 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
   // ---------- natural height (for 'auto' parts) ----------
 
   const isEmpty = (n: LayoutNode): boolean => (n.kind === 'area' ? !n.reserve && !blocksOf(n.name).length : n.children.every(isEmpty));
+
+  const hasImage = (n: LayoutNode): boolean => (n.kind === 'area' ? blocksOf(n.name).some((b) => b.sizing === 'aspect') : n.children.some(hasImage));
 
   const natural = (n: LayoutNode, w: number): number => {
     if (isEmpty(n)) return 0;
@@ -189,7 +193,8 @@ function layoutPass(slide: Slide, root: LayoutNode, t: DesignTokens, tableSize: 
     kids.forEach((c, i) => {
       const room = Math.max(0, box.y + box.h - y);
       // An 'auto' part never gets more than what is left, so an over-long text shows up as an overflow of its own area.
-      const h = c.size === 'auto' ? Math.min(auto[i], room) : Math.max(0, Math.round(((free - used) * shares[i]) / sum));
+      let h = c.size === 'auto' ? Math.min(auto[i], room) : Math.max(0, Math.round(((free - used) * shares[i]) / sum));
+      if (c.kind !== 'area' && c.hug && i < kids.length - 1 && !hasImage(c)) h = Math.min(h, Math.max(c.hug, natural(c, box.w)));
       place(c, { x: box.x, y, w: box.w, h });
       y += h + gap;
       if (i < kids.length - 1) edges.push(y - gap / 2);

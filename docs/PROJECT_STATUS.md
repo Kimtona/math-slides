@@ -112,7 +112,7 @@ The user keeps the packaged MathSlides pinned in the Dock and uses it for real w
 
 ## Auto Layout and Design System (branch `feature/auto-layout`, not released)
 
-Done: 1 engine and tokens, 2 layouts in the editor, 3 direct manipulation, 4 object anchoring, 5 design of the whole deck.
+Done: 1 engine and tokens, 2 layouts in the editor, 3 direct manipulation, 4 object anchoring, 5 design of the whole deck, 6 research layouts, overflow, export consistency. User guide: `docs/USER_GUIDE.md`.
 
 - `Slide.layout` + `ElementBase.slot`: the engine (`src/model/layout/engine.ts`, pure) writes ordinary `x/y/w/h`, `style`, `cols`. Without them nothing is touched. Everything runs in `layoutDeck` (`src/store/layout.ts`) after each edit, inside the same undo step.
 - `ElementBase.anchor` (`src/model/anchor.ts`): marks follow a picture, table or text.
@@ -121,10 +121,13 @@ Done: 1 engine and tokens, 2 layouts in the editor, 3 direct manipulation, 4 obj
 - Part n and References slides get the `section` / `content` layout from the design (`placeGenerated`); their layout cannot be changed by hand.
 - `DeckTheme` (`themeOf(deck)` / `withTheme(deck, theme)`) is the complete look of a deck as one value and the only way the Design popover changes it. Saved personal themes (Slide Library) should store and apply exactly this value.
 
-Phase 6: remaining presets, compact density, splitting an overflowing slide, Auto Fit of shape text, user guide. UX improvements to include:
+- Phase 6: presets `code` and the conclusion of `compare` (`hug`: it follows the texts instead of sitting at the bottom); titles get `style.balance` (CSS `text-wrap: balance`; the PPTX gets the same breaks as soft breaks, because PowerPoint measures text differently).
+- Overflow: `density: 'compact'` or `splitSlide` (`src/model/layout/split.ts`, pure). Units = paragraphs, list items, code lines, pictures, whole tables; `staysWith` keeps headings, equations and their sentences together; marks go with what they point at. Body text is never shrunk automatically.
+- `ShapeElement.autoFit` (`src/model/shapeFit.ts`): wanted size of the text in a shape, fitted in a few steps down to 16px. Only new shapes; a size set by hand removes it.
+- `ElementBase.cropped` (`src/model/anchor.ts`): a linked mark whose place was cropped away. It is not drawn anywhere (dimmed while cropping) and returns when the crop is widened. Set only by a change of the crop, so labels put beside a cropped picture stay. `leftBehind` finds marks whose target an edit removed; the store offers to delete them in the same undo step.
+- `tests/layout-export.mjs` compares editor, thumbnails, presenter, print DOM and PPTX for every layout.
 
-- **A crop hides what a linked mark points at:** the mark now stays at its place outside the picture. Decide and show clearly what happens (e.g. hide or dim it, or say so with an undo), and bring it back when the crop is widened.
-- **The target of a mark is deleted** (picture, table, or the marked row/column): the mark now stays and silently loses its link. Tell the user and offer to delete the marks too.
+Known limits: tables and single long paragraphs are not split; a two-line title typed while editing re-balances as you type; PowerPoint wraps long body text with its own metrics.
 
 ## Further work candidates (not committed requirements)
 

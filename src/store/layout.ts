@@ -5,12 +5,14 @@ import type { AreaBox } from '../model/layout/drop';
 import { isSlotted, layoutRoot } from '../model/layout/presets';
 import { anchorAt, followTargets, frameOf, type RowEdges } from '../model/anchor';
 import { designSlide, hasDesign } from '../model/deckDesign';
+import { fitShapes, hasFit } from '../model/shapeFit';
+import { canSplit, splitSlide } from '../model/layout/split';
 import { classicDeckDesign, tokensOf } from '../model/design';
 
 /** Runs the layout engine for the store. Without a measurer (headless tests, before startup) geometry stays as it is. */
 let measurerFor: ((fontFamily?: string) => Measurer) | null = null;
 /** What the editor draws on a slide with a layout. */
-export interface LayoutInfo { issues: LayoutIssue[]; hints: AreaHint[]; areas: AreaBox[]; splits: SplitBox[] }
+export interface LayoutInfo { issues: LayoutIssue[]; /** Shapes whose text does not fit, even at its smallest size. */ shapes: ID[]; /** Ways out of an overflow. */ relief: { compact?: 'solves' | 'helps'; split?: boolean }; hints: AreaHint[]; areas: AreaBox[]; splits: SplitBox[] }
 let info = new WeakMap<Slide, LayoutInfo & { design: unknown; font: unknown }>();
 
 export function setLayoutMeasurer(fn: typeof measurerFor) { measurerFor = fn; forgetLayoutInfo(); }
@@ -50,7 +52,28 @@ function markOverrides(before: Slide | undefined, slide: Slide): Slide {
  * Same object when nothing changed.
  */
 export function layoutDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opts: { frozen?: ID | null; all?: boolean } = {}): Deck {
-  const deck = placeDeck(prev, next, assets, opts);
+  const placed = placeDeck(prev, next, assets, opts);
+  return fitDeck(prev, followDeck(prev, placed, opts), opts);
+}
+
+/** Text of shapes: after everything else, because a linked shape changes its size with its picture. */
+function fitDeck(prev: Deck | null, deck: Deck, opts: { all?: boolean }): Deck {
+  if (deck === prev && !opts.all) return deck;
+  const fits = measurerFor?.(deck.fontFamily).shape;
+  if (!fits) return deck;
+  const all = opts.all || prev?.fontFamily !== deck.fontFamily, before = new Map((prev?.slides ?? []).map((s) => [s.id, s]));
+  let changed = false;
+  const slides = deck.slides.map((s) => {
+    const old = before.get(s.id);
+    if ((old === s && !all) || !s.elements.some((e) => e.type === 'shape' && e.autoFit)) return s;
+    const r = fitShapes(s, all ? undefined : old, fits);
+    if (r !== s) changed = true;
+    return r;
+  });
+  return changed ? { ...deck, slides } : deck;
+}
+
+function followDeck(prev: Deck | null, deck: Deck, opts: { all?: boolean }): Deck {
   if (!deck.slides.some((s) => s.elements.some((e) => e.anchor))) return deck;
   const before = new Map((prev?.slides ?? []).map((s) => [s.id, s])), rows = rowEdgesFor(deck);
   let changed = false;
@@ -90,18 +113,44 @@ function placeDeck(prev: Deck | null, next: Deck, assets: Record<ID, Asset>, opt
   return deck;
 }
 
+const NOTHING: LayoutInfo = { issues: [], shapes: [], relief: {}, hints: [], areas: [], splits: [] };
+/** Centered layouts hold a few words: smaller body text would not help them. */
+const FEW_WORDS = ['title', 'title-left', 'section', 'takeaway', 'finish'];
+
+function reliefOf(slide: Slide, issues: LayoutIssue[], ctx: LayoutContext): LayoutInfo['relief'] {
+  if (!issues.length) return {};
+  const canCompact = slide.layout!.density !== 'compact' && !slide.kind?.match(/subtitle|references/) && !FEW_WORDS.includes(slide.layout!.preset);
+  const left = canCompact ? layoutSlide({ ...slide, layout: { ...slide.layout!, density: 'compact' } }, ctx).issues.length : 0;
+  return {
+    ...(canCompact ? { compact: left ? 'helps' as const : 'solves' as const } : {}),
+    ...(canSplit(slide) && issues.some((i) => i.kind === 'too-tall') ? { split: true } : {}),
+  };
+}
+
+/** The slides an overflowing slide is divided into, or null when nothing can move on. */
+export function splitOverflow(deck: Deck, slide: Slide, assets: Record<ID, Asset>): Slide[] | null {
+  const ctx = context(deck, assets);
+  return ctx && splitSlide(slide, ctx, rowEdgesFor(deck));
+}
+
 /** Overflow, areas and boundaries of a slide, for the editor. Derived, never stored. */
 export function layoutInfo(deck: Deck, slide: Slide, assets: Record<ID, Asset>): LayoutInfo {
-  const ctx = layoutRoot(slide) ? context(deck, assets) : null;
-  if (!ctx) return { issues: [], hints: [], areas: [], splits: [] };
+  const ctx = context(deck, assets);
+  if (!ctx) return NOTHING;
   const hit = info.get(slide);
   if (hit && hit.design === deck.design && hit.font === deck.fontFamily) return hit;
+  const shapes = slide.elements.filter((e) => hasFit(e) && ctx.measure.shape?.(e) === false).map((e) => e.id);
+  if (!layoutRoot(slide)) {
+    const made = { ...NOTHING, shapes, design: deck.design, font: deck.fontFamily };
+    info.set(slide, made);
+    return made;
+  }
   const { issues, areas: boxes, splits } = layoutSlide(slide, ctx), hints = areaHints(slide, ctx);
   const areas: AreaBox[] = [
     ...hints.map((h) => ({ area: h.area, box: h.box, empty: true, pill: h.compact })),
     ...Object.entries(boxes).filter(([area]) => !hints.some((h) => h.area === area)).map(([area, box]) => ({ area, box, empty: false })),
   ];
-  const made = { design: deck.design, font: deck.fontFamily, issues, hints, areas, splits };
+  const made = { design: deck.design, font: deck.fontFamily, issues, shapes, relief: reliefOf(slide, issues, ctx), hints, areas, splits };
   info.set(slide, made);
   return made;
 }

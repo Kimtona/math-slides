@@ -62,7 +62,7 @@ export const shapeTextInset = (el: Pick<ShapeElement, 'shape' | 'w' | 'h'>) =>
 export function newShape(shape: ShapeKind, x: number, y: number, w = 240, h = 160): ShapeElement {
   const arrow = shape === 'blockArrow' ? { ...BLOCK_ARROW_DEFAULTS } : {};
   const c = getConfig();
-  const el: ShapeElement = { id: uid(), type: 'shape', shape, x, y, w, h, fill: c.shapeFill, stroke: c.shapeStroke, strokeWidth: c.shapeStrokeWidth, radius: 16, ...arrow };
+  const el: ShapeElement = { id: uid(), type: 'shape', shape, x, y, w, h, fill: c.shapeFill, stroke: c.shapeStroke, strokeWidth: c.shapeStrokeWidth, radius: 16, ...arrow, autoFit: c.bodySize };
   // Shape text falls back to built-in body text when a shape has no `textStyle`; store one only if the configuration changes it.
   if (c.bodySize !== TYPOGRAPHY.body || c.font !== DEFAULT_FONT) el.textStyle = { ...shapeTextStyle({}), fontSize: c.bodySize, ...configFont() };
   return el;

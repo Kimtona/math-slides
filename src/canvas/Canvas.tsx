@@ -64,7 +64,7 @@ function track(e: React.PointerEvent | PointerEvent, onMove: (ev: PointerEvent, 
 
 function otherBoxes(exclude: Set<string>): Box[] {
   // Marks linked to a moving element move along: they are no reference to snap to.
-  return currentSlide().elements.filter((e) => !exclude.has(e.id) && !(e.anchor && exclude.has(e.anchor.to))).map(boxOf);
+  return currentSlide().elements.filter((e) => !e.cropped && !exclude.has(e.id) && !(e.anchor && exclude.has(e.anchor.to))).map(boxOf);
 }
 
 // ---------- Quick Draw (⌥⇧ + drag) ----------
@@ -770,7 +770,7 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
   };
 
   return (
-    <div ref={ref} className={`${elementClass(el)}${editing ? ' editing' : ''}${shift ? ' slot-dragging' : ''}`} style={shift ? { ...elementBoxStyle(el, fg), transform: shift } : elementBoxStyle(el, fg)} data-el-id={el.id}
+    <div ref={ref} className={`${elementClass(el)}${editing ? ' editing' : ''}${shift ? ' slot-dragging' : ''}${el.cropped ? ' cropped-off' : ''}`} style={shift ? { ...elementBoxStyle(el, fg), transform: shift } : elementBoxStyle(el, fg)} data-el-id={el.id}
       onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
       {editing && el.type === 'text' ? <TextEditor el={el} />
         : el.type === 'table' ? <TableView el={el} edit={editing ? editCell : null} active={activeCell} />
@@ -811,7 +811,7 @@ function LayoutMarks({ slide }: { slide: Slide }) {
 /** Click on an empty area: type there, or choose the picture / table for it. */
 function fillHint(target: Element, hint: HTMLElement) {
   const area = hint.dataset.area!, st = useStore.getState();
-  if (hint.dataset.kind !== 'media') return st.fillArea(area, hint.dataset.kind === 'equation');
+  if (hint.dataset.kind !== 'media') return st.fillArea(area, hint.dataset.kind as 'text' | 'equation' | 'code');
   if (target.closest('[data-add="table"]')) insertTable(area);
   else pickImages(area);
 }
@@ -864,7 +864,7 @@ function LinkMarks({ slide, scale }: { slide: Slide; scale: number }) {
     const e = slide.elements.find((x) => x.id === id);
     return e && <div key={cls + id} className={`link-outline ${cls}`} data-link-target={id} style={{ left: e.x - 3 / scale, top: e.y - 3 / scale, width: e.w + 6 / scale, height: e.h + 6 / scale, borderWidth: bw, fontSize: 12 / scale }}>{label && <span>{label}</span>}</div>;
   };
-  const linked = slide.elements.filter((e) => e.anchor);
+  const linked = slide.elements.filter((e) => e.anchor && !e.cropped);
   const partners = new Set(linked.flatMap((e) => (selection.includes(e.id) ? [e.anchor!.to] : selection.includes(e.anchor!.to) ? [e.id] : [])).filter((id) => !selection.includes(id)));
   return (
     <>
@@ -905,9 +905,14 @@ function DropMark({ scale, fileArea }: { scale: number; fileArea: AreaBox | null
 function OverflowMarks({ slide, scale }: { slide: Slide; scale: number }) {
   const deck = useStore((s) => s.deck);
   const assets = useStore((s) => s.assets);
-  const { issues } = layoutInfo(deck, slide, assets);
+  const { issues, shapes } = layoutInfo(deck, slide, assets);
   return (
     <>
+      {slide.elements.filter((e) => shapes.includes(e.id)).map((e) => (
+        <div key={e.id} className="overflow-mark" data-overflow-shape={e.id} style={{ left: e.x, top: e.y, width: e.w, height: e.h, borderWidth: 2 / scale }}>
+          <span style={{ fontSize: 12 / scale, padding: `${2 / scale}px ${6 / scale}px` }}>글이 도형보다 깁니다</span>
+        </div>
+      ))}
       {issues.map((i) => {
         const b = unionBox(slide.elements.filter((e) => e.slot?.area === i.area && isSlotted(slide, e)).map(boxOf));
         if (!b) return null;
@@ -918,6 +923,24 @@ function OverflowMarks({ slide, scale }: { slide: Slide; scale: number }) {
         );
       })}
     </>
+  );
+}
+
+/** What to do about content that does not fit; the text itself is never made smaller without being asked. */
+function OverflowBar({ slide }: { slide: Slide }) {
+  const deck = useStore((s) => s.deck);
+  const assets = useStore((s) => s.assets);
+  const busy = useStore((s) => !!s.slotDrag || !!s.cropEditId || !!s.linkPick);
+  const { issues, relief } = layoutInfo(deck, slide, assets);
+  if (busy || !issues.length || (!relief.compact && !relief.split)) return null;
+  const st = useStore.getState();
+  return (
+    <div className="overflow-bar" onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()}>
+      <span>{issues.some((i) => i.kind === 'too-tall') ? '내용이 슬라이드보다 깁니다' : '내용이 영역보다 넓습니다'}</span>
+      {relief.compact && <button type="button" data-relief="compact" className={relief.compact === 'solves' ? 'best' : ''} title={`본문 글자와 간격을 한 단계 줄입니다${relief.compact === 'helps' ? ' (이 슬라이드는 그래도 조금 넘칩니다)' : ''}`}
+        onClick={() => st.setCompact(true)}>촘촘하게</button>}
+      {relief.split && <button type="button" data-relief="split" className={relief.compact !== 'solves' ? 'best' : ''} title="들어가지 않는 내용을 같은 제목의 새 슬라이드로 옮깁니다" onClick={() => st.splitSlide()}>다음 슬라이드로 나누기</button>}
+    </div>
   );
 }
 
@@ -1023,7 +1046,7 @@ function SelectionOverlay({ scale }: { scale: number }) {
  * (edges and centers), minus the slide border itself, de-duplicated to the pixel.
  */
 export function previewGuides(): Guide[] {
-  const t = snapTargets(currentSlide().elements.map(boxOf));
+  const t = snapTargets(currentSlide().elements.filter((e) => !e.cropped).map(boxOf));
   const uniq = (vs: number[], max: number) => [...new Set(vs.map(Math.round))].filter((v) => v > 0 && v < max);
   return [
     ...uniq(t.xs, SLIDE_W).map((pos) => ({ axis: 'x' as const, pos })),
@@ -1163,6 +1186,7 @@ export function Canvas() {
   const [fileArea, setFileArea] = useState<AreaBox | null>(null);
   const slide = useStore((s) => s.deck.slides.find((x) => x.id === s.currentSlideId)!);
   const editingId = useStore((s) => s.editingId);
+  const cropEditId = useStore((s) => s.cropEditId);
   const shiftPreview = useShiftPreview();
   const themeColor = useStore((s) => s.deck.themeColor);
   const fontFamily = useStore((s) => s.deck.fontFamily);
@@ -1196,7 +1220,7 @@ export function Canvas() {
       const p = toSlide(ev.clientX, ev.clientY);
       const box = { x: Math.min(p.x, start.x), y: Math.min(p.y, start.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
       setMarquee(box);
-      const hit = currentSlide().elements.filter((el) => intersects(box, boxOf(el))).map((el) => el.id);
+      const hit = currentSlide().elements.filter((el) => !el.cropped && intersects(box, boxOf(el))).map((el) => el.id);
       useStore.getState().select([...new Set([...base, ...hit])]);
     }, (_ev, moved) => {
       setMarquee(null);
@@ -1235,7 +1259,7 @@ export function Canvas() {
             <ThemeDecor slide={slide} />
             <LayoutMarks slide={slide} />
             <RatioHandles slide={slide} scale={scale} />
-            {slide.elements.map((el) => <CanvasElement key={el.id} el={el} editing={editingId === el.id} />)}
+            {slide.elements.map((el) => (!el.cropped || el.anchor?.to === cropEditId) && <CanvasElement key={el.id} el={el} editing={editingId === el.id} />)}
             <CanvasFooter slideId={slide.id} />
           </div>
           <div className="overlay">
@@ -1249,6 +1273,7 @@ export function Canvas() {
           </div>
         </div>
       </div>
+      <OverflowBar slide={slide} />
     </div>
   );
 }

@@ -24,6 +24,8 @@ export interface TextStyle {
   fontWeight?: number;
   /** Space between paragraphs / list items, as a multiple of the font size. Absent = none, as in older files. */
   paraGap?: number;
+  /** Lines of about equal length instead of a single word on the last one (titles placed by a layout). Absent = ordinary wrapping. */
+  balance?: true;
   /** A SLIDE_FONTS id for this box. Absent = the presentation font (older files, and every box created with the default font). */
   fontFamily?: string;
 }
@@ -45,6 +47,8 @@ interface ElementBase {
   captionFrame?: { dx: number; w: number; /** px, when the design's caption size is not the standard one. */ size?: number };
   /** Link to another element of the slide that this one follows (see model/anchor). Absent = independent. */
   anchor?: Anchor;
+  /** What this linked mark points at was cropped away: not drawn anywhere until the crop shows it again (written by model/anchor). */
+  cropped?: true;
   /** The user removed a link by hand: never link this element automatically again. */
   noAutoLink?: true;
 }
@@ -57,7 +61,7 @@ export interface LayoutSlot { area: string; order: number }
 
 export type LayoutId =
   | 'title' | 'title-left' | 'toc' | 'section' | 'content' | 'two-column' | 'three-column' | 'two-row'
-  | 'image-left' | 'image-right' | 'figure' | 'equation' | 'compare' | 'result' | 'takeaway' | 'finish' | 'blank';
+  | 'image-left' | 'image-right' | 'figure' | 'equation' | 'code' | 'compare' | 'result' | 'takeaway' | 'finish' | 'blank';
 
 /** Which design tokens a deck uses (see model/design.ts). Stored once, so changing config.txt never restyles a deck. */
 export interface DeckDesign {
@@ -150,6 +154,8 @@ export interface ShapeElement extends ElementBase {
   doc?: PMNode;
   /** Text defaults (size, color, align, line height); absent = centered body text. */
   textStyle?: TextStyle;
+  /** Wanted text size, px: text that does not fit is set a few steps smaller. Absent = never (older files, sizes set by hand). */
+  autoFit?: number;
 }
 
 /** Lines are stored by their endpoints; x/y/w/h is the derived bounding box. */

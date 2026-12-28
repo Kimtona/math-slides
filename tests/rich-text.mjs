@@ -405,7 +405,7 @@ try {
   assert.deepEqual(await blockTypes(), ['paragraph'], 'mid-line "|" must not create a quote');
   await key('Enter');
   await send('Input.insertText', {text:'/code'}); await pause();
-  assert.equal(await evaluate("[...document.querySelectorAll('.slash-item .slash-name')].map(e=>e.textContent).join()"), 'Code block');
+  assert.equal(await evaluate("[...document.querySelectorAll('.slash-item .slash-name')].map(e=>e.textContent).join()"), 'Code block,코드', 'the block comes first (Enter), the layout /code-slide after it');
   await key('Enter'); await pause();
   assert.deepEqual(await blockTypes(), ['paragraph', 'codeBlock']);
   assert.ok(!JSON.stringify(await doc()).includes('/code'), '/code trigger removed');

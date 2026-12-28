@@ -8,7 +8,7 @@ type Size = 'auto' | number;
 /** A named place for content. Its blocks are stacked top to bottom; images take the height the other blocks leave. */
 export interface AreaSpec { kind: 'area'; name: string; text: TextRoleId; size: Size; align?: 'left' | 'center'; valign?: 'top' | 'center'; /** Keeps one line of room while empty, so the content below starts at the same height on every slide. */ reserve?: boolean }
 /** 'rows' stacks its children vertically, 'columns' puts them side by side (a named split's proportions can be changed per slide). */
-export interface SplitSpec { kind: 'rows' | 'columns'; name?: string; size: Size; gap: Gap; valign?: 'top' | 'center'; children: LayoutNode[] }
+export interface SplitSpec { kind: 'rows' | 'columns'; name?: string; size: Size; gap: Gap; valign?: 'top' | 'center'; /** Ends where its texts end (but at least this tall) when something follows it, so that is not far away. */ hug?: number; children: LayoutNode[] }
 export type LayoutNode = AreaSpec | SplitSpec;
 
 export interface LayoutPreset { id: LayoutId; label: string; root: LayoutNode | null; background?: keyof DesignTokens['color'] }
@@ -20,10 +20,10 @@ const title = area('title', 'title', 'auto', { reserve: true });
 const titled = (...body: LayoutNode[]) => rows('title', [title, ...body]);
 
 /** Columns with optional headings: headings share one row, so the texts below start at the same height even if one heading wraps. */
-const headed = (names: string[]) => rows('heading', [
+const headed = (names: string[], o: Partial<SplitSpec> = {}) => rows('heading', [
   columns(names.map((n) => area(`${n}-heading`, 'heading')), { size: 'auto' }),
   columns(names.map((n) => area(n, 'body'))),
-]);
+], o);
 
 const LIST: LayoutPreset[] = [
   { id: 'title', label: '표지', root: rows('title', [area('title', 'deckTitle', 'auto', { align: 'center' }), area('meta', 'meta', 'auto', { align: 'center' })], { valign: 'center' }) },
@@ -38,7 +38,8 @@ const LIST: LayoutPreset[] = [
   { id: 'image-right', label: '오른쪽 이미지', root: titled(columns([area('body', 'body', 45), area('media', 'body', 55)])) },
   { id: 'figure', label: '큰 그림', root: titled(rows('block', [area('body', 'body', 'auto'), area('media', 'body')])) },
   { id: 'equation', label: '수식', root: titled(rows('row', [area('lead', 'body', 'auto'), area('equation', 'equation', 'auto', { align: 'center' }), area('body', 'body', 'auto')])) },
-  { id: 'compare', label: '비교', root: titled(headed(['a', 'b'])) },
+  { id: 'code', label: '코드', root: titled(rows('row', [area('lead', 'body', 'auto'), area('code', 'body', 'auto'), area('body', 'body', 'auto')])) },
+  { id: 'compare', label: '비교', root: titled(rows('row', [headed(['a', 'b'], { hug: 200 }), area('body', 'note', 'auto')])) },
   { id: 'result', label: '실험 결과', root: titled(rows('row', [area('media', 'body', 'auto'), area('body', 'note', 'auto')])) },
   { id: 'takeaway', label: '핵심 메시지', root: rows('title', [area('title', 'statement', 'auto', { align: 'center' }), area('body', 'meta', 'auto', { align: 'center' })], { valign: 'center' }) },
   { id: 'finish', label: '마무리', root: rows('title', [area('title', 'deckTitle', 'auto', { align: 'center' }), area('meta', 'meta', 'auto', { align: 'center' })], { valign: 'center' }) },

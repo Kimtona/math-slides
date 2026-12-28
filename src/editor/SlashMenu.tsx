@@ -67,7 +67,7 @@ const layoutItem = (id: LayoutId, icon: string, name: string, ...keys: string[])
 const LAYOUT_ITEMS: Item[] = [
   layoutItem('title', 'T', 'title', 'cover'), layoutItem('title-left', 'T', 'title-left'), layoutItem('toc', '1.', 'toc', 'contents'), layoutItem('section', '§', 'section'),
   layoutItem('content', '≡', 'content'), layoutItem('two-column', '◫', 'two-column', 'column'), layoutItem('three-column', '⫴', 'three-column'), layoutItem('two-row', '⊟', 'two-row', 'row'),
-  layoutItem('image-left', '◧', 'image-left'), layoutItem('image-right', '◨', 'image-right'), layoutItem('figure', '⬓', 'figure'), layoutItem('equation', '∑', 'equation-slide'),
+  layoutItem('image-left', '◧', 'image-left'), layoutItem('image-right', '◨', 'image-right'), layoutItem('figure', '⬓', 'figure'), layoutItem('equation', '∑', 'equation-slide'), layoutItem('code', '{}', 'code-slide'),
   layoutItem('compare', '⇄', 'compare'), layoutItem('result', '▦', 'result'), layoutItem('takeaway', '★', 'takeaway'), layoutItem('finish', '■', 'finish', 'thanks'), layoutItem('blank', '□', 'blank'),
 ];
 

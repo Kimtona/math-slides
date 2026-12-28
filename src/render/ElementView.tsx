@@ -23,6 +23,7 @@ export function textBoxStyle(el: TextElement): CSSProperties {
     background: el.style.fill ?? undefined,
     fontFamily: el.style.fontFamily ? fontStack(el.style.fontFamily) : undefined,
     ...(el.style.fontWeight ? { fontWeight: el.style.fontWeight } : {}),
+    ...(el.style.balance ? { textWrap: 'balance' } : {}),
     ...(el.style.paraGap ? { ['--para-gap' as string]: `${el.style.paraGap * el.style.fontSize}px` } : {}),
   };
 }
@@ -232,7 +233,7 @@ export const SlideView = memo(function SlideView({ slide, assets, className, ind
   return (
     <div className={`slide ${className ?? ''}`} style={{ width: SLIDE_W, height: SLIDE_H, background: slide.background, ['--todo-accent' as string]: accent, ...slideFontVars(fontFamily) }} data-slide-id={slide.id}>
       <ThemeDecor slide={slide} />
-      {slide.elements.map((el) => <StaticElement key={el.id} slide={slide} el={el} assets={assets} />)}
+      {slide.elements.map((el) => !el.cropped && <StaticElement key={el.id} slide={slide} el={el} assets={assets} />)}
       <SlideFooter index={index} total={total} slide={slide} />
     </div>
   );

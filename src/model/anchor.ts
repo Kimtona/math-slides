@@ -1,4 +1,4 @@
-import type { Anchor, Box, ID, LineElement, Slide, SlideElement, TableElement } from './types';
+import type { Anchor, Box, ID, ImageCrop, LineElement, Slide, SlideElement, TableElement } from './types';
 import { boxOf } from './geometry';
 import { lineBox, uid } from './defaults';
 import { cropOf, sourceRect } from './imageCrop';
@@ -94,22 +94,40 @@ function regrid(a: Anchor, from: TableElement, to: TableElement): Anchor | null 
 // ---------- after an edit ----------
 
 const placeOf = (e: SlideElement) => points(e).join();
-const unlinked = (e: SlideElement): SlideElement => { const { anchor: _a, ...rest } = e; return rest as SlideElement; };
+const unlinked = (e: SlideElement): SlideElement => { const { anchor: _a, cropped: _c, ...rest } = e; return rest as SlideElement; };
+
+/** Whether a crop still shows what a mark on the picture is about: the tip of an arrow, the middle of a text or emoji, any part of another mark. */
+function inCrop(e: SlideElement, a: Anchor, c: ImageCrop): boolean {
+  const tip = e.type === 'line' && e.arrowEnd !== e.arrowStart, mid = e.type !== 'line' && e.type !== 'shape';
+  const [u1, v1, u2, v2] = tip ? (e.arrowEnd ? [a.u2, a.v2, a.u2, a.v2] : [a.u1, a.v1, a.u1, a.v1])
+    : mid ? [(a.u1 + a.u2) / 2, (a.v1 + a.v2) / 2, (a.u1 + a.u2) / 2, (a.v1 + a.v2) / 2] : [a.u1, a.v1, a.u2, a.v2];
+  const eps = 0.005, over = (p: number, q: number, from: number, len: number) => Math.max(p, q) > from - eps && Math.min(p, q) < from + len + eps;
+  return over(u1, u2, c.x, c.w) && over(v1, v2, c.y, c.h);
+}
+
+/** Hides a mark when a crop takes away what it points at, and brings it back when the crop shows that again. A mark the user put beside a cropped picture stays. */
+function cropMark(e: SlideElement, target: SlideElement, before: SlideElement | undefined): SlideElement {
+  if (target.type !== 'image' || !e.anchor) return e;
+  const seen = inCrop(e, e.anchor, cropOf(target));
+  if (e.cropped) { if (!seen) return e; const { cropped: _, ...rest } = e; return rest as SlideElement; }
+  if (seen || before?.type !== 'image' || before.crop === target.crop) return e;
+  return inCrop(e, e.anchor, cropOf(before)) ? { ...e, cropped: true } : e;
+}
 
 /**
  * Brings the links of a slide up to date after an edit (`before` = the slide before it, undefined = just loaded). A mark the edit moved
  * itself gets its new place on the target; every other mark goes where its target went. Links to something that is gone are dropped,
- * the mark stays. Same object when nothing changed.
+ * the mark stays (unless a crop had hidden it: then it goes with its target). Same object when nothing changed.
  */
 export function followTargets(slide: Slide, before: Slide | undefined, loaded: boolean, rowEdges: RowEdges): Slide {
   if (!slide.elements.some((e) => e.anchor)) return slide;
   const now = new Map(slide.elements.map((e) => [e.id, e])), old = new Map((before?.elements ?? []).map((e) => [e.id, e]));
   let changed = false;
-  const elements = slide.elements.map((e) => {
-    if (!e.anchor) return e;
+  const elements = slide.elements.flatMap((e) => {
+    if (!e.anchor) return [e];
     const next = one(e);
     if (next !== e) changed = true;
-    return next;
+    return e.cropped && !next.anchor && !now.has(e.anchor.to) ? [] : [next];
   });
   return changed ? { ...slide, elements } : slide;
 
@@ -127,7 +145,7 @@ export function followTargets(slide: Slide, before: Slide | undefined, loaded: b
       if (!moved) return unlinked(e);
       if (JSON.stringify(moved) !== JSON.stringify(a)) return follow({ ...e, anchor: moved }, target, frame);
     }
-    return follow(e, target, frame);
+    return cropMark(follow(e, target, frame), target, prev);
   }
 }
 
@@ -138,6 +156,16 @@ export function withNewIds<T extends SlideElement>(els: T[]): T[] {
 }
 
 // ---------- what can be linked to what ----------
+
+/** Marks an edit left behind because what they were linked to (a picture, a table row...) was removed in it. */
+export function leftBehind(before: Slide, after: Slide): SlideElement[] {
+  if (before === after || !before.elements.some((e) => e.anchor)) return [];
+  const old = new Map(before.elements.map((e) => [e.id, e])), now = new Map(after.elements.map((e) => [e.id, e]));
+  return after.elements.filter((e) => {
+    const to = !e.anchor && !e.noAutoLink ? old.get(e.id)?.anchor?.to : undefined, a = to && old.get(to), b = to && now.get(to);
+    return !!to && (!b || (a && a.type === 'table' && b.type === 'table' && (a.rows.length !== b.rows.length || a.cols.length !== b.cols.length)));
+  });
+}
 
 export const marksOf = (slide: Slide, ids: readonly ID[]) => slide.elements.filter((e) => e.anchor && ids.includes(e.anchor.to));
 

@@ -6,7 +6,7 @@ import { imageRadius, roundRectAdj, sourceRect } from '../model/imageCrop';
 import { captionBox } from '../model/caption';
 import { CAPTION_COLOR, CAPTION_GAP, FOOTER_COLOR, FOOTER_FONT_SIZE, INSTANCE_BORDER_WIDTH, TYPOGRAPHY } from '../model/typography';
 import { themeLayout } from '../model/theme';
-import { EMOJI_GLYPH_SCALE, shapeTextInset, shapeTextStyle } from '../model/defaults';
+import { EMOJI_GLYPH_SCALE, SHAPE_TEXT_PADDING, shapeTextInset, shapeTextStyle } from '../model/defaults';
 import { isDocEmpty } from '../editor/docUtils';
 import { tokenColor } from '../editor/codeHighlight';
 import { INLINE_CODE_BACKGROUND, INLINE_CODE_FONT } from '../model/textFormatting';
@@ -120,19 +120,40 @@ function listInfo(p: Element, content: Element, base: TextElement) {
   return { level: Math.max(0, level), first, ordered, indent, start: Number(list.getAttribute('start') ?? 1), index: [...list.children].indexOf(li) };
 }
 
+/**
+ * PowerPoint cannot balance lines and measures text a little differently, so balanced titles carry the breaks seen on the slide.
+ * Returns the pieces of a text node, one per line; `line` keeps the bottom of the current line across the nodes of a paragraph.
+ */
+function balancedLines(node: Text, line: { bottom: number | null }): string[] {
+  const parts = [''], range = document.createRange();
+  for (let i = 0; i < node.data.length; i++) {
+    range.setStart(node, i); range.setEnd(node, i + 1);
+    const b = [...range.getClientRects()].find((x) => x.width > 0);
+    if (b && node.data[i].trim()) {
+      if (line.bottom !== null && b.top >= line.bottom - 1) { parts[parts.length - 1] = parts[parts.length - 1].trimEnd(); parts.push(''); line.bottom = b.bottom; }
+      else line.bottom = Math.max(line.bottom ?? b.bottom, b.bottom);
+    }
+    parts[parts.length - 1] += node.data[i];
+  }
+  return parts;
+}
+
 /** Text runs of one paragraph (<p>), with paragraph-level options on the first run. */
 function paragraphRuns(p: Element, content: Element, base: TextElement, last: boolean): TextProps[] {
   const runs: TextProps[] = [];
   let soft = false;
+  const line = { bottom: null as number | null };
   let maxPx = parseFloat(getComputedStyle(p).fontSize) || 0; // largest text in the line (sets its line spacing)
   const walk = (n: Node) => {
     if (n.nodeType === Node.TEXT_NODE) {
       const text = n.textContent ?? '';
       if (!text) return;
       maxPx = Math.max(maxPx, parseFloat(getComputedStyle(n.parentElement!).fontSize) || 0);
-      runs.push({ text, options: { ...runOptions(n, base, text), ...(soft ? { softBreakBefore: true } : {}) } });
+      for (const [i, part] of (base.style.balance ? balancedLines(n as Text, line) : [text]).entries())
+        if (part || i) runs.push({ text: part, options: { ...runOptions(n, base, text), ...(soft || i ? { softBreakBefore: true } : {}) } });
       soft = false;
     } else if (n instanceof HTMLBRElement) {
+      line.bottom = null;
       if (!n.classList.contains('ProseMirror-trailingBreak')) soft = true;
     } else n.childNodes.forEach(walk);
   };
@@ -496,7 +517,8 @@ function addShape(pptx: PptxGenJS, s: Slide, el: ShapeElement, slideDom: Element
   // Plain rich text: ONE native PowerPoint shape that holds its own editable text.
   const paras = [...content.querySelectorAll('p')];
   const runs = paras.flatMap((p, i) => paragraphRuns(p, content, base, i === paras.length - 1));
-  const inset = shapeTextInset(el);
+  // PowerPoint keeps the text of an ellipse inside its inscribed rectangle by itself: only the padding is added.
+  const inset = el.shape === 'ellipse' ? { x: SHAPE_TEXT_PADDING, y: SHAPE_TEXT_PADDING } : shapeTextInset(el);
   s.addText(runs, {
     ...geometry, shape: type, align: base.style.align, valign: 'middle', wrap: true, fit: 'none',
     margin: [PT(inset.y), PT(inset.x), PT(inset.y), PT(inset.x)],
@@ -704,6 +726,7 @@ export async function buildPptx(deck: Deck, assets: Record<string, Asset>, root:
     const theme = themeLayout(deck, slide);
     theme?.rects.forEach((r) => s.addShape('rect', { x: IN(r.x), y: IN(r.y), w: IN(r.w), h: IN(r.h), fill: { color: hex(theme.color) }, line: { color: hex(theme.color), width: 0 }, objectName: r.name }));
     for (const el of slide.elements) {
+      if (el.cropped) continue; // points at a part of the picture that is cropped away
       if (el.type === 'shape') addShape(pptx, s, el, slideDom, origin);
       else if (el.type === 'line') addLine(pptx, s, el);
       else if (el.type === 'image') await addImage(s, el, assets, slideDom, origin);
