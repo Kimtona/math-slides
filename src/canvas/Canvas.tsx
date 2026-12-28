@@ -9,7 +9,7 @@ import { themedTextColor, todoAccent } from '../model/theme';
 import { boxOf, intersects, lineAxisHint, snap1, snapMove, snapTargets, translate, unionBox, type Guide } from '../model/geometry';
 import { currentSlide, useStore } from '../store/store';
 import { TableView } from '../render/TableView';
-import { captionStyle, CitationLabel, ElementBody, elementBoxStyle, footerParts, LineSvg, ShapeView, slideNumberText, staticCaption, ThemeDecor, useFooterStyles } from '../render/ElementView';
+import { captionStyle, CitationLabel, ElementBody, elementBoxStyle, elementClass, footerParts, LineSvg, ShapeView, slideNumberText, staticCaption, ThemeDecor, useFooterStyles } from '../render/ElementView';
 import { CAPTION_GAP } from '../model/typography';
 import { extractCitations, resolveCitation } from '../citations/resolve';
 import { findCitations } from '../citations/providers';
@@ -640,7 +640,7 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
   };
 
   return (
-    <div ref={ref} className={`el el-${el.type}${editing ? ' editing' : ''}`} style={elementBoxStyle(el, fg)} data-el-id={el.id}
+    <div ref={ref} className={`${elementClass(el)}${editing ? ' editing' : ''}`} style={elementBoxStyle(el, fg)} data-el-id={el.id}
       onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
       {editing && el.type === 'text' ? <TextEditor el={el} />
         : el.type === 'table' ? <TableView el={el} edit={editing ? editCell : null} active={activeCell} />

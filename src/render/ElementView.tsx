@@ -22,8 +22,13 @@ export function textBoxStyle(el: TextElement): CSSProperties {
     lineHeight: el.style.lineHeight,
     background: el.style.fill ?? undefined,
     fontFamily: el.style.fontFamily ? fontStack(el.style.fontFamily) : undefined,
+    ...(el.style.fontWeight ? { fontWeight: el.style.fontWeight } : {}),
+    ...(el.style.paraGap ? { ['--para-gap' as string]: `${el.style.paraGap * el.style.fontSize}px` } : {}),
   };
 }
+
+/** Class list of an element box; `spaced` turns on paragraph spacing (boxes without `paraGap` render exactly as before). */
+export const elementClass = (el: SlideElement) => `el el-${el.type}${el.type === 'text' && el.style.paraGap ? ' spaced' : ''}`;
 
 export function ShapeSvg({ el }: { el: ShapeElement }) {
   const sw = el.stroke ? el.strokeWidth : 0;
@@ -208,7 +213,7 @@ export function SlideFooter({ index, total, slide }: { index: number; total: num
 function StaticElement({ slide, el, assets }: { slide: Slide; el: SlideElement; assets: Record<string, Asset> }) {
   const fg = useThemedColor(slide, el);
   return (
-    <div className={`el el-${el.type}`} style={elementBoxStyle(el, fg)} data-el-id={el.id}>
+    <div className={elementClass(el)} style={elementBoxStyle(el, fg)} data-el-id={el.id}>
       <ElementBody el={el} assets={assets} />
       {staticCaption(el)}
     </div>

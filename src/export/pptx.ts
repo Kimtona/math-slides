@@ -177,7 +177,13 @@ function addTextGroup(s: Slide, base: TextElement, paras: Element[], content: El
   const first = relRect(paras[0], origin), lastR = relRect(paras[paras.length - 1], origin);
   const top = isWholeBox ? boxRect.y : first.y;
   const bottom = isWholeBox ? boxRect.y + boxRect.h : lastR.y + lastR.h;
-  const runs = paras.flatMap((p, i) => paragraphRuns(p, content, base, i === paras.length - 1));
+  const runs = paras.flatMap((p, i) => {
+    const r = paragraphRuns(p, content, base, i === paras.length - 1);
+    // Boxes with paragraph spacing: the measured distance to the previous paragraph becomes native "space before".
+    const gap = i && base.style.paraGap ? relRect(p, origin).y - (relRect(paras[i - 1], origin).y + relRect(paras[i - 1], origin).h) : 0;
+    if (gap > 0.5) r.forEach((x) => { x.options!.paraSpaceBefore = PT(gap); });
+    return r;
+  });
   s.addText(runs, boxOptions(base, { x: boxRect.x, y: top, w: boxRect.w, h: Math.max(bottom - top, 1) }));
 }
 
@@ -542,11 +548,12 @@ function addCaption(s: Slide, el: SlideElement, slideDom: Element, origin: DOMRe
   const fb = captionBox(el) as { left?: number; width?: number; marginTop?: number };
   const r = dom ? relRect(dom, origin) : { x: el.x + (fb.left ?? 0), y: el.y + el.h + (fb.marginTop ?? CAPTION_GAP), w: fb.width ?? el.w, h: TYPOGRAPHY.caption * 1.5 };
   const lh = dom ? parseFloat(getComputedStyle(dom).lineHeight) || TYPOGRAPHY.caption * 1.35 : TYPOGRAPHY.caption * 1.35;
+  const size = dom ? parseFloat(getComputedStyle(dom).fontSize) || TYPOGRAPHY.caption : TYPOGRAPHY.caption;
   const lines = el.caption.replace(/\s+$/, '').split('\n');
-  const runs: TextProps[] = lines.map((text, i) => ({ text, options: { fontFace: PPT_FONT, fontSize: PT(TYPOGRAPHY.caption), color: hex(CAPTION_COLOR), bold: false, ...(i < lines.length - 1 ? { breakLine: true } : {}) } }));
+  const runs: TextProps[] = lines.map((text, i) => ({ text, options: { fontFace: PPT_FONT, fontSize: PT(size), color: hex(CAPTION_COLOR), bold: false, ...(i < lines.length - 1 ? { breakLine: true } : {}) } }));
   s.addText(runs, {
-    x: IN(r.x), y: IN(r.y), w: IN(r.w), h: IN(Math.max(r.h, lh)), margin: 0, valign: 'top', wrap: true, fit: 'none', align: 'left',
-    fontFace: PPT_FONT, fontSize: PT(TYPOGRAPHY.caption), color: hex(CAPTION_COLOR), lineSpacing: PT(lh), paraSpaceBefore: 0, paraSpaceAfter: 0, objectName: el.type === 'table' ? 'Table Caption' : el.type === 'image' ? 'Image Caption' : 'Caption',
+    x: IN(r.x), y: IN(r.y), w: IN(r.w), h: IN(Math.max(r.h, lh)), margin: 0, valign: 'top', wrap: true, fit: 'none', align: el.captionFrame ? 'center' : 'left',
+    fontFace: PPT_FONT, fontSize: PT(size), color: hex(CAPTION_COLOR), lineSpacing: PT(lh), paraSpaceBefore: 0, paraSpaceAfter: 0, objectName: el.type === 'table' ? 'Table Caption' : el.type === 'image' ? 'Image Caption' : 'Caption',
   });
 }
 

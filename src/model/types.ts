@@ -20,6 +20,10 @@ export interface TextStyle {
   align: 'left' | 'center' | 'right';
   lineHeight: number; // multiplier
   fill: string | null; // background color of the box
+  /** Weight of the whole box (bold marks still apply on top). Absent = normal, as in older files. */
+  fontWeight?: number;
+  /** Space between paragraphs / list items, as a multiple of the font size. Absent = none, as in older files. */
+  paraGap?: number;
   /** A SLIDE_FONTS id for this box. Absent = the presentation font (older files, and every box created with the default font). */
   fontFamily?: string;
 }
@@ -35,6 +39,25 @@ interface ElementBase {
    * Absent / empty = no caption (older files have none); '' only exists while it is being edited. Never auto-numbered.
    */
   caption?: string;
+  /** Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it. */
+  slot?: LayoutSlot;
+  /** Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element. */
+  captionFrame?: { dx: number; w: number };
+}
+
+/** An area of the slide's layout preset; elements sharing an area are stacked by `order`. */
+export interface LayoutSlot { area: string; order: number }
+
+export type LayoutId =
+  | 'title' | 'title-left' | 'toc' | 'section' | 'content' | 'two-column' | 'three-column' | 'two-row'
+  | 'image-left' | 'image-right' | 'figure' | 'equation' | 'compare' | 'result' | 'takeaway' | 'finish' | 'blank';
+
+export interface SlideLayout {
+  preset: LayoutId;
+  /** Changed proportions of named splits (e.g. { columns: [60, 40] }). Absent = the preset's own. */
+  ratios?: Record<string, number[]>;
+  /** 'compact' = one step smaller body text and spacing; only ever set by the user. */
+  density?: 'normal' | 'compact';
 }
 
 /**
@@ -48,6 +71,8 @@ export interface TextElement extends ElementBase {
   doc: PMNode;
   style: TextStyle;
   role?: TextRole;
+  /** Style properties the user set by hand: the design tokens no longer write them. */
+  styleOverrides?: ('fontSize' | 'color' | 'align' | 'lineHeight' | 'fontWeight' | 'paraGap')[];
   /** Instance border color (#rrggbb), drawn on the box bounds. Absent = no border. */
   borderColor?: string;
 }
@@ -165,6 +190,8 @@ export interface Slide {
   reference?: string;
   /** Academic citations shown in the footer (ids into Deck.citations, e.g. "arxiv:1706.03762"). */
   citations?: ID[];
+  /** Automatic layout. Absent = every element is placed freely (all older slides). */
+  layout?: SlideLayout;
   /** Structural slide type. Absent = ordinary slide. */
   kind?: SlideKind;
   /** For kind 'subtitle': the TOC section it belongs to. */
