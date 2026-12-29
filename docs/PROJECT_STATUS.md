@@ -1,6 +1,12 @@
 # MathSlides Project Status
 
-## Version 1.4.0
+## Version 1.5.0
+
+Everything of 1.4.0 (tagged, never published: see `CHANGELOG.md`) plus title slides with four texts, links to slides and on pictures, color opacity. `HANDOFF.md` has the state of the release and the known limits.
+
+Focus rule: a field that opens over a text takes the focus at once (layout effect or `view.focus()`), never in `requestAnimationFrame` and not with TipTap's `commands.focus(position)`, which focuses again a frame later. Otherwise keys typed on a busy computer land in the wrong place. Tests delay the frames: `tests/math-leaf-drag.mjs`, `tests/links.mjs`, `tests/links-build.mjs`.
+
+## Version 1.4.0 (not published)
 
 The scope is final: auto layout, one fixed design, text size settings, marks that follow their target (see "Auto Layout and Design System" below). No features or design changes are to be added to it. What follows up to "Desktop document lifecycle" was written for v1 and still describes the parts it names.
 
