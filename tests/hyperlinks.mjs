@@ -241,7 +241,7 @@ try {
   // ---- Appearance and interaction ----
   await reset('앞 '); await text(URL1); await space();
   await evaluate(`active().chain().setTextSelection({from:4,to:8}).setColor('#DC2626').run()`); await pause();
-  const look = await evaluate(`(() => { const a = document.querySelector('.ProseMirror a.user-link'); const cs = getComputedStyle(a); const span = a.querySelector('span'); return { color: cs.color, deco: cs.textDecorationLine, spanColor: span && getComputedStyle(span).color }; })()`);
+  const look = await evaluate(`(() => { const a = document.querySelector('.ProseMirror a.user-link'); const cs = getComputedStyle(a); const span = document.querySelector('.ProseMirror a.user-link span'); return { color: cs.color, deco: cs.textDecorationLine, spanColor: span && getComputedStyle(span).color }; })()`);
   assert.equal(look.color, 'rgb(26, 98, 214)', 'blue by default'); assert.match(look.deco, /underline/);
   assert.equal(look.spanColor, 'rgb(220, 38, 38)', 'explicit text color wins on the colored part');
   // generated links (References / TOC) are unchanged

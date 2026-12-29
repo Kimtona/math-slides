@@ -276,6 +276,9 @@ kbd { font-family: var(--ui-font); font-size: 11px; background: #f1f3f5; border:
 .cite-link, .doc-link, .toc-link { color: inherit; text-decoration: none; }
 .slide.editable .cite-link:hover, .slide.editable .doc-link:hover, .slide.editable .toc-link:hover { text-decoration: underline; cursor: inherit; }
 .doc-link.user-link { color: #1a62d6; text-decoration: underline; text-underline-offset: .12em; }
+/* With a text color of its own (also a translucent one) the text draws the underline instead of the link, in that color. */
+.slide .doc-link.user-link:has(span[style*="color"]), .slide .doc-link.user-link u:has(span[style*="color"]), .slide .doc-link.user-link span[style*="color"] u { text-decoration: none; }
+.slide .doc-link.user-link span[style*="color"] { text-decoration: underline; }
 .ProseMirror .doc-link.user-link { cursor: text; }
 .link-target { background: rgba(47,111,235,.22); border-radius: 2px; }
 .link-popover { position: fixed; z-index: 210; width: 360px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgba(0,0,0,.18); padding: 8px; font-family: var(--ui-font); }

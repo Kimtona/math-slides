@@ -122,9 +122,22 @@ try {
   await run(`store.getState().select(['pic'])`); await cmd('k'); await button('슬라이드'); await button('2'); await open(BOX_BORDER); await typeOpacity(50); await close();
   assert.deepEqual([(await el('pic')).link, (await el('pic')).borderColor], ['#slide-two', '#DC262680'], 'a picture: link and border opacity');
   const inner = (root) => evaluate(`(() => { const at = (t) => { const w = document.createTreeWalker(document.querySelector('${root} [data-el-id="txt"]'), 4); for (let n; (n = w.nextNode());) if (n.data === t) return [colors.parseColor(getComputedStyle(n.parentElement).color), n.parentElement.closest('a')?.getAttribute('href')]; }; return [at('faded'), at('linked')]; })()`);
+  // --- the underline has the color and opacity of its text; a link without a color keeps the blue one ---
+  await run(`(() => { const st = store.getState(), url = 'https://example.com', run = (text, color, ...more) => ({ type: 'text', text, marks: [{ type: 'userLink', attrs: { href: url } }, ...more, ...(color ? [{ type: 'textStyle', attrs: { color } }] : [])] });
+    st.commit((x) => { const s = x.slides[0]; s.elements.push({ ...defaults.newText(100, 560, { w: 900, doc: { type: 'doc', content: [{ type: 'paragraph', content: [run('site '), run('green', '#16A34A'), run(' and '), run('violet', '#9333EA40'), run('under', '#EA580C', { type: 'underline' })] }] } }), id: 'mix' }); }); st.select([]); })()`);
+  const lines = (root, id) => evaluate(`(() => { const box = document.querySelector('${root} [data-el-id="${id}"]'), w = document.createTreeWalker(box, 4), out = {}; for (let n; (n = w.nextNode());) { if (!n.data.trim() || !n.parentElement.closest('a')) continue;
+    const drawn = []; for (let e = n.parentElement; e !== box; e = e.parentElement) if (getComputedStyle(e).textDecorationLine.includes('underline')) drawn.push(colors.parseColor(getComputedStyle(e).textDecorationColor)); out[n.data.trim()] = drawn.join(); } return out; })()`);
+  const LINES = { txt: { faded: '#DC262680', linked: '#1A62D699' }, mix: { site: '#1A62D6', green: '#16A34A', and: '#1A62D6', violet: '#9333EA40', under: '#EA580C' } };
+  const underlined = async (root, id, where) => assert.deepEqual(await lines(root, id), LINES[id], `${where}: exactly one underline, in the color of the text`);
+  for (const id of ['txt', 'mix']) {
+    await underlined('.slide.editable', id, 'editor'); await underlined('.thumb-inner', id, 'thumbnail');
+    await run(`store.getState().startEditing('${id}')`); await until(() => evaluate('!!active()'), 'editor'); await underlined('.slide.editable', id, 'while editing'); await run('store.getState().stopEditing(); store.getState().select([])');
+  }
+  const spot = await evaluate(`(() => { const r = document.querySelector('.slide.editable [data-el-id="txt"] a').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...spot }); await pause(); await underlined('.slide.editable', 'txt', 'under the mouse'); await shot('underline');
   const want = [['#DC262680', 'https://example.com'], ['#1A62D699', '#slide-two']];
   assert.deepEqual(await inner('.slide.editable'), want); assert.deepEqual(await inner('.thumb-inner'), want, 'thumbnail');
-  await run(`store.getState().select([]); store.setState({ presenting: true })`); await pause(300); assert.deepEqual(await inner('.presenter'), want, 'presenter');
+  await run(`store.getState().select([]); store.setState({ presenting: true })`); await pause(300); assert.deepEqual(await inner('.presenter'), want, 'presenter'); for (const id of ['txt', 'mix']) await underlined('.presenter', id, 'presenter');
   await click('.presenter a[href="#slide-two"].user-link'); assert.equal(await evaluate(`document.querySelector('.presenter-count').textContent`), '2 / 2', 'the translucent link works'); await run(`store.setState({ presenting: false }); store.getState().goToSlide('two')`);
   console.log('PASS opacity and links on the same text, in either order; a linked picture with a translucent border');
 
@@ -160,7 +173,7 @@ try {
   // --- exports, after a restart ---
   await settled(); const saved = await evaluate('JSON.stringify(store.getState().deck)'); await quit(); await launch(); assert.equal(await evaluate('JSON.stringify(store.getState().deck)'), saved, 'everything survives a restart');
   await run(`import('/src/export/run.ts').then((m) => m.exportPdf())`); const pdf = await readFile(path.join(profile, 'out.pdf')), text = pdf.toString('latin1'); if (shotDir) await writeFile(path.join(shotDir, 'links-opacity.pdf'), pdf);
-  assert.equal((text.match(/\/Subtype\s*\/Link/g) ?? []).length, 3, 'PDF: two texts and a picture'); assert.ok(text.includes('/ca '));
+  assert.equal((text.match(/\/Subtype\s*\/Link/g) ?? []).length, 8, 'PDF: seven runs and a picture'); assert.ok(text.includes('/ca '));
   await run(`import('/src/export/run.ts').then((m) => m.exportPptx())`); await until(() => evaluate('Object.keys(testFiles).length'), 'pptx', 40000);
   const bytes = Buffer.from(await evaluate('Object.values(testFiles)[0]')); if (shotDir) await writeFile(path.join(shotDir, 'links-opacity.pptx'), bytes);
   const zip = await JSZip.loadAsync(bytes), xml = await zip.file('ppt/slides/slide1.xml').async('string'), rels = await zip.file('ppt/slides/_rels/slide1.xml.rels').async('string');
@@ -168,6 +181,8 @@ try {
   const alpha = (r, wrap) => r.match(new RegExp(`<a:${wrap}><a:srgbClr val="(\\w+)"><a:alpha val="(\\d+)"/>`))?.slice(1).join();
   assert.equal(alpha(runOf('faded'), 'solidFill'), 'DC2626,50000'); assert.equal(alpha(runOf('faded'), 'highlight'), 'FACC15,40000'); assert.match(to(runOf('faded')), /https:\/\/example\.com/);
   assert.equal(alpha(runOf('linked'), 'solidFill'), '1A62D6,60000'); assert.match(to(runOf('linked')), /slide2\.xml/); assert.ok(!xml.includes(';highlight='));
+  for (const t of ['faded', 'linked', 'green', 'violet', 'under']) { const r = runOf(t); assert.match(r, /u="sng"/, 'PPTX underlines ' + t); assert.ok(!r.includes('<a:uFill'), 'in the color of the text'); }
+  assert.equal(alpha(runOf('violet'), 'solidFill'), '9333EA,25000');
   assert.match(xml.match(/<p:pic>[\s\S]*?<\/p:pic>/)[0], /hlinksldjump[\s\S]*prst="roundRect"/, 'picture: link and rounded corners'); assert.ok(/name="Instance Border"[\s\S]*?DC2626"><a:alpha val="50000"/.test(xml), 'and its border');
   const cover = await zip.file('ppt/slides/slide3.xml').async('string'); for (const [c, v] of [['2563EB', 50], ['9333EA', 75], ['16A34A', 25], ['06B6D4', 20]]) assert.ok(cover.includes(`<a:srgbClr val="${c}"><a:alpha val="${v * 1000}"/>`), 'title slide ' + c);
   console.log('PASS PDF and PPTX: links and opacity together'); console.log('opacity-links: ok');

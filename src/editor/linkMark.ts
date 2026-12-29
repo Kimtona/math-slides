@@ -138,6 +138,7 @@ export const UserLink = Mark.create({
   name: MARK,
   priority: 1000,
   inclusive: false,
+  spanning: false, // one <a> per run of text, as StaticText draws it: the underline follows the color of each (styles.css)
   excludes: `${MARK} link`,
   addAttributes() {
     return { href: { default: null } };
