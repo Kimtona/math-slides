@@ -153,7 +153,7 @@ Known limits: tables and single long paragraphs are not split; a two-line title 
 3. **Finder first-slide thumbnails** — needs a macOS Quick Look Thumbnail Extension; preferably the renderer produces the preview and the native extension only reads it (avoid a Swift re-implementation of the renderer). May motivate evolving `.mslides` into a package (`presentation.json`, `preview.png`, `assets/`). Needs an architecture pass.
 4. **Windows validation** — NSIS installer, association, icon, double-click, Open/Save/Save As, restart restoration, recovery.
 5. **Legacy archive cleanup** — low priority; see `archive:v1` above; design a safe export/migration first.
-6. **Dev vs packaged storage separation** — dev and packaged builds may share the same userData; changing it needs migration planning.
+6. ~~Dev vs packaged storage separation~~ — DONE: running from source uses `math-slides-dev`, the installed app `math-slides` (`electron/main.cjs`).
 7. **Toolbar cleanup (TODO)** — the `Caption` button (`src/ui/CaptionButton.tsx`) sits at a different place in the top props bar depending on the element type (image/table: inside their own control groups; text/shape/line/emoji: appended after the type-specific controls in `PropsBar`). Not a functional bug; give it one consistent position as part of the overall toolbar UI cleanup.
 
 ## Preferred feature workflow

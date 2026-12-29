@@ -13,6 +13,10 @@
 2. `main`에서 새 브랜치를 만든다. 1.5.0까지의 기능 브랜치는 모두 `main`에 들어 있다.
 3. 릴리스 절차: main 푸시 → main CI 통과 → 태그 푸시 → 태그 CI가 초안을 만듦 → DMG 검증 → 릴리스 노트를 넣고 공개.
 4. CI 작업이 약 15분 뒤 단계 0개로 취소되면 GitHub의 macOS 서버를 배정받지 못한 것이다. `gh run rerun <번호> --failed`로 그 작업만 다시 실행한다. 단계가 실행된 뒤의 실패는 진짜 실패로 보고 원인을 찾는다.
+5. 실행은 `npm run app:dev`(그 밖의 명령은 `docs/DEVELOPMENT.md`). 소스에서 실행하면 `math-slides-dev` 폴더를 쓰므로 설치 앱의 실제 데이터(`~/Library/Application Support/math-slides`)와 섞이지 않는다.
+6. 설치 앱은 사용자가 요청할 때만 바꾼다. 이 Mac의 여러 계정이 같은 앱을 쓰므로 모든 계정에서 저장하고 종료했는지 먼저 확인하고, 앱과 데이터를 백업한 뒤 교체한다.
+
+개발용 worktree, 기능 브랜치, 시험용 앱은 릴리스 뒤에 모두 정리했다. 작업 폴더는 `~/math-slides` 하나다.
 
 변경 내용은 `CHANGELOG.md`, 구조와 규칙은 `docs/PROJECT_STATUS.md`에 있다.
 
