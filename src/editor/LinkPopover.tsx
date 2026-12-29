@@ -57,15 +57,13 @@ export function LinkPopover() {
   }, [edit, pos, mode]);
 
   const open = !!edit && !!pos;
-  useEffect(() => {
+  // At once, not a frame later: until the field has the focus, keys go into the text behind it.
+  useLayoutEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => {
-      if (mode === 'web') { input.current?.focus(); input.current?.select(); return; }
-      const row = list.current?.querySelector<HTMLElement>('.current') ?? list.current?.querySelector<HTMLElement>('button');
-      row?.focus();
-      row?.scrollIntoView({ block: 'nearest' });
-    });
-    return () => cancelAnimationFrame(frame);
+    if (mode === 'web') { input.current?.focus(); input.current?.select(); return; }
+    const row = list.current?.querySelector<HTMLElement>('.current') ?? list.current?.querySelector<HTMLElement>('button');
+    row?.focus();
+    row?.scrollIntoView({ block: 'nearest' });
   }, [open, edit, mode]);
 
   // Outside click or leaving the text editor / picture closes it.

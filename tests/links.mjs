@@ -118,6 +118,17 @@ try {
   await run(`store.getState().goToSlide('one')`);
   await cmdClick('.slide.editable [data-el-id="txt"] a'); assert.equal(await evaluate('store.getState().currentSlideId'), 'three', 'and when not editing');
   await run(`store.getState().goToSlide('one')`);
+  // The field has the focus at once, not a frame later: on a busy computer the next keys went into the text, and Escape ended the editing.
+  await run(`store.getState().startEditing('txt', 'end')`); await until(() => evaluate('!!active()'), 'editor'); const before = await evaluate('active().getText()');
+  await evaluate(`window.realRaf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => realRaf((t) => setTimeout(() => f(t), 400))`);
+  try {
+    const open = async () => { await evaluate('active().commands.selectAll()'); await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: MOD, windowsVirtualKeyCode: 75 }); };
+    await open(); for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'x', code: 'KeyX', windowsVirtualKeyCode: 88, ...(type === 'keyDown' ? { text: 'x' } : {}) }); // a slide link: the list opens (the address field: links-build.mjs)
+    assert.deepEqual(await evaluate(`[active()?.getText(), !!document.activeElement.closest('.link-slides')]`), [before, true], 'what is typed right after Cmd+K does not reach the text');
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' }); await pause(600);
+    assert.deepEqual(await evaluate(`[!!document.querySelector('.link-popover'), !!active(), active()?.getText()]`), [false, true, before], 'Escape right after it closes only the field');
+  } finally { await evaluate('window.requestAnimationFrame = realRaf'); }
+  await run('store.getState().stopEditing(); store.getState().select([])');
   console.log('PASS text: Cmd+A, slide links');
 
   // ---- picture ----

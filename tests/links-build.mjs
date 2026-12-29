@@ -79,6 +79,12 @@ try {
     assert.ok(await shown('.link-popover'), `${name} opens the link field in the built app`);
     await key('Escape');
   }
+  // The same when the computer is busy and frames come late (a first start): no key may reach the text behind the field.
+  await evaluate(`window.realRaf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => realRaf((t) => setTimeout(() => f(t), 400))`);
+  await select(false); await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: MOD, windowsVirtualKeyCode: 75 }); await send('Input.insertText', { text: 'example.org' });
+  assert.deepEqual(await evaluate(`[document.querySelector('.ProseMirror')?.textContent, document.querySelector('.link-input')?.value]`), ['Hello world', 'example.org'], 'typed right after Cmd+K');
+  await key('Escape'); assert.deepEqual([await shown('.link-popover'), await shown('.ProseMirror')], [false, true], 'Escape closes only the field');
+  await evaluate('window.requestAnimationFrame = realRaf');
   await select(false); await cmd('k'); await type('example.com'); await key('Enter', 'Enter', { windowsVirtualKeyCode: 13, text: '\r' });
   assert.equal(await evaluate(`document.querySelector('.ProseMirror a.user-link')?.getAttribute('href')`), 'https://example.com', 'and Enter applies it');
   console.log('PASS link field in the production build');
