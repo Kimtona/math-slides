@@ -2,9 +2,11 @@
 
 Before starting substantial work on this repository, read:
 
-- `docs/PROJECT_STATUS.md`
+- `docs/PROJECT_STATUS.md`: architecture, persistence model, important invariants, known legacy-data constraints.
+- `HANDOFF.md`: state of the latest release, known limits, how to release.
+- `CHANGELOG.md`: what changed in each version, and why 1.4.0 was never published.
 
-That document contains the current stable checkpoint, architecture, persistence model, important invariants, known legacy-data constraints, and planned further work.
+The current stable version is 1.5.0. No further work is planned: start only what the user asks for, on a new branch from `main`.
 
 ## Development rules
 
@@ -16,6 +18,7 @@ That document contains the current stable checkpoint, architecture, persistence 
 - Run the production build (`npm run build`).
 - Run `npm test`.
 - Add focused runtime validation when appropriate.
+- A test that fails now and then may show a real bug. Look for the cause in the app before calling it a timing problem, and do not fix it by waiting longer.
 - For persistence/lifecycle testing, use isolated temporary Electron `userData` profiles.
 - Never use the user's real MathSlides data for destructive automated testing.
 - Do not replace `/Applications/MathSlides.app` unless explicitly requested.
