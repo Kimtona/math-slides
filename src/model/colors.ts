@@ -60,16 +60,42 @@ export function parseHex(value: string): string | null {
   return null;
 }
 
-/** Browser HTML/clipboard parsing may serialize the same RGB color instead of HEX. */
-export function normalizeTextColor(value: string): string {
-  const hex = parseHex(value);
+// ---------- opacity ----------
+// A color stays one string everywhere: `#RRGGBB` is opaque (all colors saved before opacity existed), `#RRGGBBAA` is translucent.
+
+const byte = (n: number) => Math.round(n).toString(16).padStart(2, '0').toUpperCase();
+
+/** HEX with or without alpha, or the rgb()/rgba() a browser writes for it → `#RRGGBB`, or `#RRGGBBAA` when translucent. */
+export function parseColor(value: string): string | null {
+  const v = value.trim(), hex = parseHex(v);
   if (hex) return hex;
-  const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(value);
-  if (rgb && rgb.slice(1).every((n) => Number(n) <= 255)) {
-    return '#' + rgb.slice(1).map((n) => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
-  }
-  return value.toLowerCase();
+  if (/^#[\da-f]{8}$/i.test(v)) return v.toUpperCase().replace(/^(.{7})FF$/, '$1');
+  const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(v);
+  if (!m || m.slice(1, 4).some((n) => Number(n) > 255)) return null;
+  const alpha = byte(Math.min(1, m[4] === undefined ? 1 : Number(m[4])) * 255);
+  return '#' + m.slice(1, 4).map((n) => byte(Number(n))).join('') + (alpha === 'FF' ? '' : alpha);
 }
+
+/** Browser HTML/clipboard parsing may serialize the same RGB color instead of HEX. */
+export const normalizeTextColor = (value: string): string => parseColor(value) ?? value.toLowerCase();
+
+/** 0 (invisible) to 100 (opaque). Anything that is not a translucent color counts as opaque. */
+export function opacityOf(color: string): number {
+  const c = parseColor(color);
+  return c?.length === 9 ? Math.round((parseInt(c.slice(7), 16) / 255) * 100) : 100;
+}
+
+/** The same color without its opacity. */
+export const opaque = (color: string): string => (opacityOf(color) < 100 ? parseColor(color)!.slice(0, 7) : color);
+
+export function withOpacity(color: string, percent: number): string {
+  const c = parseColor(color);
+  if (!c || percent === opacityOf(c)) return color;
+  return percent >= 100 ? c.slice(0, 7) : c.slice(0, 7) + byte((Math.max(0, percent) / 100) * 255);
+}
+
+/** `#1F77B4`, or `#1F77B4 50%` when translucent. */
+export const colorLabel = (color: string): string => (opacityOf(color) < 100 ? `${opaque(color)} ${opacityOf(color)}%` : color);
 
 // ---------- accent color of the design ----------
 

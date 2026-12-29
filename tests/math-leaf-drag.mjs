@@ -583,6 +583,11 @@ try {
     assert.equal(await leafSel(), null);
   } finally { await send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
   console.log('PASS hand-over from a selected box stays reliable on a slow machine (1-8 step flicks, quick multi-symbol drag, click)');
+  // A late frame (busy computer) must not move the focus from the LaTeX field back into the text.
+  await evaluate(`store.getState().stopEditing(); window.realRaf = window.requestAnimationFrame; window.requestAnimationFrame = (f) => realRaf((t) => setTimeout(() => f(t), 150))`);
+  try { await typeEquation('E = mc^2'); assert.equal((await mathAttrs('mathInline')).latex, 'E = mc^2'); }
+  finally { await evaluate('window.requestAnimationFrame = realRaf'); }
+  console.log('PASS typing right after opening the LaTeX field stays in it, even when frames come late');
   console.log('ALL PASS');
 } finally {
   await quit().catch(() => {});

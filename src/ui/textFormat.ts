@@ -1,11 +1,16 @@
-import type { Editor } from '@tiptap/core';
-import type { TextElement, TextStyle } from '../model/types';
+import { getMarkRange, getSchema, type Editor } from '@tiptap/core';
+import type { SlideElement, TextElement, TextStyle } from '../model/types';
 import { currentSlide, useStore } from '../store/store';
 import { getActiveEditor } from '../editor/active';
 import { applyMathLeafColor } from '../editor/mathNodes';
-import { docAllMarked, transformDoc } from '../editor/extensions';
-import type { Mark } from '@tiptap/pm/model';
-import { normalizeTextColor } from '../model/colors';
+import { docAllMarked, makeExtensions, transformDoc } from '../editor/extensions';
+import { Node as PMNodeT, type Mark, type Schema } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
+import { Transform } from '@tiptap/pm/transform';
+import { activeMathColors, type MathColors } from '../math/mathjax';
+import { normalizeTextColor, opacityOf, parseColor, withOpacity } from '../model/colors';
+import { INLINE_CODE_COLOR } from '../model/textFormatting';
+import { themedTextColor } from '../model/theme';
 import { shapeTextStyle } from '../model/defaults';
 import { DEFAULT_FONT, clearRunFonts, deckFont, type SlideFont } from '../model/fonts';
 
@@ -186,8 +191,116 @@ export function setHighlight(color: string | null) {
   });
 }
 
+// ---------- opacity of text and highlight colors ----------
+
+type ColorKind = 'textStyle' | 'highlight';
+/** Links without a color of their own (styles.css: .doc-link.user-link). */
+const LINK_COLOR = '#1A62D6';
+
+/** withOpacity for any CSS color: pasted text may carry a named one (`red`). */
+function fadeColor(color: string, percent: number): string {
+  if (parseColor(color)) return withOpacity(color, percent);
+  const g = document.createElement('canvas').getContext('2d')!;
+  g.fillStyle = color;
+  return withOpacity(g.fillStyle, percent);
+}
+
+/**
+ * Sets the opacity of the text or highlight colors in a range; every run keeps its own color. `base` is the color of
+ * runs without one: they get it as their own, or stay as they are (null) when the box color itself is being faded.
+ */
+function fadeRange(tr: Transform, from: number, to: number, kind: ColorKind, percent: number, base: string | null) {
+  const { doc } = tr, type = doc.type.schema.marks[kind];
+  doc.nodesBetween(from, to, (node, pos, parent) => {
+    const colors = kind === 'textStyle' ? node.attrs.colors as MathColors | null | undefined : null;
+    if (colors) tr.setNodeAttribute(pos, 'colors', { ...colors, items: colors.items.map((x) => ({ ...x, c: withOpacity(x.c, percent) })) });
+    if (!node.isInline) return;
+    const mark = type.isInSet(node.marks), has = (name: string) => node.marks.some((m) => m.type.name === name);
+    // What a run without a color shows. A ### line has the color of its design, which it loses once its box has a color of its own: its text keeps it.
+    const plain = has('code') ? base && INLINE_CODE_COLOR : has('userLink') ? base && LINK_COLOR : parent?.attrs.heading?.color ?? base;
+    const own = mark?.attrs.color || (kind === 'textStyle' ? plain : null);
+    if (own) tr.addMark(Math.max(from, pos), Math.min(to, pos + node.nodeSize), type.create({ ...mark?.attrs, color: fadeColor(own, percent) }));
+  });
+}
+
+let docSchema: Schema | null = null;
+/** fadeRange on the stored text of a box that is not being edited. */
+function fadeDoc(doc: TextElement['doc'], kind: ColorKind, percent: number): TextElement['doc'] {
+  const tr = new Transform(PMNodeT.fromJSON((docSchema ??= getSchema(makeExtensions(false))), doc));
+  fadeRange(tr, 0, tr.doc.content.size, kind, percent, null);
+  return tr.docChanged ? tr.doc.toJSON() : doc;
+}
+
+/** The color a box shows its text in: its own, or the readable one on a theme-colored area. */
+const shownColor = (el: SlideElement): string => {
+  const { deck } = useStore.getState();
+  return themedTextColor(deck, currentSlide(), el) ?? (el.type === 'shape' ? shapeTextStyle(el).color : el.type === 'table' ? el.textStyle.color : (el as TextElement).style.color);
+};
+
+/**
+ * Opacity of the text or highlight color, for the same target as setTextColor / setHighlight: the selected range or
+ * equation symbols; with only a caret the whole box (highlight: the highlighted passage around the caret).
+ * All changes with the same `step` are one step for the editor's own undo.
+ */
+export function setTextOpacity(kind: ColorKind, percent: number, step: object) {
+  const st = useStore.getState(), ed = st.editingId ? getActiveEditor() : null;
+  const ids = st.editingId ? [st.editingId] : selectedTexts().map((t) => t.id);
+  let box = kind === 'textStyle'; // the box's own color changes too
+  if (ed) {
+    const { tr, selection, doc, storedMarks } = ed.state, { from, to, empty, $from } = selection;
+    const el = currentSlide().elements.find((e) => e.id === st.editingId);
+    const pick = kind === 'textStyle' ? st.mathLeafSel : null, equation = pick && doc.nodeAt(pick.pos);
+    if (pick && equation) {
+      box = false;
+      const items = activeMathColors(equation.attrs.latex, equation.attrs.colors);
+      const own = equation.marks.find((m) => m.type.name === kind)?.attrs.color ?? (el ? shownColor(el) : null);
+      const leaves = pick.leaves.flatMap((i) => { const c = items.find((x) => x.i === i)?.c ?? own; return c ? [{ i, c: fadeColor(c, percent) }] : []; });
+      tr.setNodeAttribute(pick.pos, 'colors', { src: equation.attrs.latex, items: [...items.filter((x) => !pick.leaves.includes(x.i)), ...leaves].sort((a, b) => a.i - b.i) });
+    } else if (!empty) {
+      box = false;
+      fadeRange(tr, from, to, kind, percent, el ? shownColor(el) : null);
+    } else {
+      const passage = kind === 'highlight' ? getMarkRange($from, ed.schema.marks.highlight) : { from: 0, to: doc.content.size };
+      if (passage) fadeRange(tr, passage.from, passage.to, kind, percent, null);
+      // Marks waiting for the next typed letter.
+      if (storedMarks) tr.setStoredMarks(storedMarks.map((m) => (m.type.name === kind && m.attrs.color ? m.type.create({ ...m.attrs, color: fadeColor(m.attrs.color, percent) }) : m)));
+    }
+    if (tr.docChanged || tr.storedMarksSet) {
+      // prosemirror-history keeps transactions of one "composition" together, whatever their timing and position.
+      if (lastStep !== step) closeHistory(tr);
+      lastStep = step;
+      ed.view.dispatch(tr.setMeta('composition', step));
+    }
+  }
+  if (ed && !box) return;
+  const next = new Map(currentSlide().elements.filter((e) => ids.includes(e.id)).map((e) => [e.id, {
+    color: fadeColor(shownColor(e), percent), doc: ed ? null : fadeDoc((e as TextElement).doc, kind, percent),
+  }]));
+  st.updateElements(ids, (d) => {
+    const { color, doc } = next.get(d.id)!;
+    if (box) styleOf(d).color = color;
+    if (doc) (d as TextElement).doc = doc;
+  });
+}
+let lastStep: object | null = null;
+
+/** Opacity of the selected text or highlight: null = mixed, undefined = nothing is highlighted. */
+export function activeTextOpacity(el: TextElement, editing: boolean, kind: ColorKind = 'textStyle'): number | null | undefined {
+  const pick = editing && kind === 'textStyle' ? useStore.getState().mathLeafSel : null, equation = pick && getActiveEditor()?.state.doc.nodeAt(pick.pos);
+  const runs = [...runColors(el, editing, kind)].filter(Boolean);
+  if (!runs.length && kind === 'textStyle') runs.push(el.style.color); // a selected block equation: no text runs, the box color
+  const items = equation ? activeMathColors(equation.attrs.latex, equation.attrs.colors) : [];
+  const values = new Set((equation ? pick!.leaves.map((i) => items.find((x) => x.i === i)?.c ?? runs[0]) : runs).map(opacityOf));
+  return values.size > 1 ? null : [...values][0];
+}
+
 /** null = mixed; base color/absence are included rather than taking the first marked run. */
-export function activeTextColor(el: TextElement, editing: boolean, kind: 'textStyle' | 'highlight' = 'textStyle'): string | null {
+export function activeTextColor(el: TextElement, editing: boolean, kind: ColorKind = 'textStyle'): string | null {
+  const values = runColors(el, editing, kind);
+  return values.size > 1 ? null : [...values][0] ?? (kind === 'textStyle' ? el.style.color : '');
+}
+
+function runColors(el: TextElement, editing: boolean, kind: ColorKind): Set<string> {
   const fallback = kind === 'textStyle' ? el.style.color : '';
   const values = new Set<string>();
   const collect = (marks: readonly Mark[] | NonNullable<TextElement['doc']['marks']>) => {
@@ -207,7 +320,7 @@ export function activeTextColor(el: TextElement, editing: boolean, kind: 'textSt
     };
     walk(el.doc);
   }
-  return values.size > 1 ? null : [...values][0] ?? fallback;
+  return values;
 }
 
 export function toggleList(kind: 'bullet' | 'ordered') {

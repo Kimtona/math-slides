@@ -1,4 +1,4 @@
-import { parseHex } from './colors';
+import { parseColor } from './colors';
 
 /**
  * User-scoped preferences (pure model). These belong to the local MathSlides installation, never to a
@@ -39,7 +39,7 @@ export interface UserPrefs {
   quickEmojis?: string[];
   /** Math Favorites (the `자주 사용` palette tab); absent = DEFAULT_MATH_FAVORITES, [] = the user removed them all. */
   favoriteMathExpressions?: MathFavorite[];
-  /** My Colors as normalized `#RRGGBB` strings, newest first; absent = none. Shared by every color palette. */
+  /** My Colors as normalized `#RRGGBB` (translucent: `#RRGGBBAA`) strings, newest first; absent = none. Shared by every color palette. */
   savedColors?: string[];
   /** Fields written by other versions of the app are carried along untouched. */
   [unknown: string]: unknown;
@@ -91,7 +91,7 @@ export function resolveSavedColors(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
   for (const v of raw) {
-    const hex = typeof v === 'string' ? parseHex(v) : null;
+    const hex = typeof v === 'string' ? parseColor(v) : null;
     if (hex && !out.includes(hex)) out.push(hex);
     if (out.length >= MAX_SAVED_COLORS) break;
   }

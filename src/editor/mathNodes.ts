@@ -2,7 +2,7 @@ import { InputRule, Node, type Editor } from '@tiptap/core';
 import type { Node as PMNodeT } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { renderTex, activeMathColors, LEAF_SELECTOR, type MathColors } from '../math/mathjax';
-import { parseHex } from '../model/colors';
+import { parseColor } from '../model/colors';
 import { useStore } from '../store/store';
 
 const isMathNode = (n: PMNodeT | null | undefined) => !!n && (n.type.name === 'mathInline' || n.type.name === 'mathBlock');
@@ -34,7 +34,7 @@ export function applyMathLeafColor(editor: Editor, color: string | null): boolea
   if (!sel || editor.isDestroyed) return false;
   const node = editor.state.doc.nodeAt(sel.pos);
   if (!isMathNode(node)) return false;
-  const hex = color === null ? null : parseHex(color);
+  const hex = color === null ? null : parseColor(color);
   if (color !== null && !hex) return false;
   const latex: string = node!.attrs.latex;
   const picked = new Set(sel.leaves);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { TextSelection } from '@tiptap/pm/state';
+import { Selection, TextSelection } from '@tiptap/pm/state';
 import type { ShapeElement, TextElement } from '../model/types';
 import type { PMNode } from '../model/types';
 import { currentSlide, useStore } from '../store/store';
@@ -65,6 +65,11 @@ export function TextEditor({ el }: { el: TextElement | ShapeElement }) {
     const { editCaret } = useStore.getState();
     const view = editor.view;
     view.focus();
+    // Not commands.focus('end'): it focuses again a frame later, taking the focus from an equation field opened meanwhile.
+    const caretToEnd = () => {
+      const end = Selection.atEnd(view.state.doc);
+      if (!view.state.selection.eq(end)) view.dispatch(view.state.tr.setSelection(end));
+    };
     if (hasArmedMathPick(el.id)) {
       // Pressed on an equation symbol of a selected box: continue as symbol picking once the editor has settled (a remount drops this instance).
       let f2 = 0;
@@ -79,8 +84,8 @@ export function TextEditor({ el }: { el: TextElement | ShapeElement }) {
         const node = hit.inside >= 0 ? view.state.doc.nodeAt(hit.inside) : null;
         if (node && (node.type.name === 'mathInline' || node.type.name === 'mathBlock')) openMath(editor, hit.inside);
         else view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(hit.pos))));
-      } else editor.commands.focus('end');
-    } else editor.commands.focus('end');
+      } else caretToEnd();
+    } else caretToEnd();
     return () => setActiveEditor(null);
   }, [editor]);
 

@@ -10,7 +10,7 @@ import { DEFAULT_TEXT_COLOR, emptyDoc, shapeTextStyle } from '../model/defaults'
 import { getConfig, subscribeConfig } from '../model/config';
 import { cropOf, imageRadius, isCropped, sourceRect } from '../model/imageCrop';
 import { SLIDE_H, SLIDE_W } from '../model/types';
-import { activeTextColor, activeTextFont, markActive, setSelectionFont, setTextStyle, toggleList, toggleMark } from './textFormat';
+import { activeTextColor, activeTextFont, activeTextOpacity, markActive, setSelectionFont, setTextStyle, toggleList, toggleMark } from './textFormat';
 import { SLIDE_FONTS, type SlideFont } from '../model/fonts';
 import { HighlightButton, PaletteColorButton, ShapeFillButton, TextColorButton, ThemeColorButton } from './TextColorPalette';
 import { alignSelection, distributeSelection } from '../canvas/arrange';
@@ -47,7 +47,7 @@ function BorderButton({ el }: { el: TextElement | ImageElement }) {
     const t = d as TextElement | ImageElement;
     if (c) t.borderColor = c; else delete t.borderColor;
   });
-  return <PaletteColorButton title="상자 테두리" label={<span className="small-label">테두리</span>} value={el.borderColor ?? null}
+  return <PaletteColorButton translucent title="상자 테두리" label={<span className="small-label">테두리</span>} value={el.borderColor ?? null}
     onChange={set} onNone={() => set(null)} />;
 }
 
@@ -91,6 +91,7 @@ function FontButton({ title, value, onChange }: { title: string; value: SlideFon
 
 function TextProps({ el, editing, box = true }: { el: TextElement; editing: boolean; box?: boolean }) {
   useEditorTick();
+  useStore((s) => s.mathLeafSel); // the shown opacity is that of the picked equation symbols
   const ed = editing ? getActiveEditor() : null;
   // A line sized with #/##/###/#### has its own size; while the caret is on it, the field edits that line.
   const inCode = !!ed?.isActive('codeBlock');
@@ -123,8 +124,8 @@ function TextProps({ el, editing, box = true }: { el: TextElement; editing: bool
       <Btn title="기울임 ⌘I" active={markActive('italic', el, editing)} onClick={() => toggleMark('italic')}><i style={{ fontFamily: 'serif' }}>I</i></Btn>
       <Btn title="밑줄 ⌘U" active={markActive('underline', el, editing)} onClick={() => toggleMark('underline')}><u>U</u></Btn>
       <Btn title="취소선" active={markActive('strike', el, editing)} onClick={() => toggleMark('strike')}><s>S</s></Btn>
-      <TextColorButton value={activeTextColor(el, editing)} />
-      <HighlightButton value={activeTextColor(el, editing, 'highlight')} />
+      <TextColorButton value={activeTextColor(el, editing)} opacity={activeTextOpacity(el, editing)} />
+      <HighlightButton value={activeTextColor(el, editing, 'highlight')} opacity={activeTextOpacity(el, editing, 'highlight')} />
       <Btn title="링크 ⌘K (⌘+클릭으로 열기)" active={!!ed?.isActive('userLink')} disabled={!ed} onClick={() => ed && openLinkPopover(ed)}>🔗</Btn>
       <Btn title="인라인 코드 (Inline Code)" active={markActive('code', el, editing)} onClick={() => toggleMark('code')}>{Icons.code}</Btn>
       <Sep />
@@ -144,7 +145,7 @@ function TextProps({ el, editing, box = true }: { el: TextElement; editing: bool
         )}
       </Popover>
       {box && <>
-        <PaletteColorButton title="상자 배경" label={<span className="small-label">배경</span>} value={el.style.fill}
+        <PaletteColorButton translucent title="상자 배경" label={<span className="small-label">배경</span>} value={el.style.fill}
           onChange={(c) => setTextStyle({ fill: c })} onNone={() => setTextStyle({ fill: null })} />
         <BorderButton el={el} />
       </>}
@@ -160,7 +161,7 @@ function ShapeProps({ el }: { el: ShapeElement }) {
   return (
     <>
       <ShapeFillButton value={el.fill} onChange={(c) => upd((d) => { d.fill = c; })} />
-      <PaletteColorButton title="테두리 (Border)" label={<span className="small-label">테두리</span>} noneLabel="테두리 없음"
+      <PaletteColorButton translucent title="테두리 (Border)" label={<span className="small-label">테두리</span>} noneLabel="테두리 없음"
         value={el.stroke} onChange={(c) => upd((d) => { d.stroke = c; })} onNone={() => upd((d) => { d.stroke = null; })} />
       <WidthButton title="테두리 두께" allowNone value={el.stroke ? el.strokeWidth : null}
         onChange={(w) => upd((d) => {
@@ -358,6 +359,9 @@ export function PropsBar() {
           <TextColorButton value={(() => {
             const colors = els.map((el) => activeTextColor(el as TextElement, false));
             return colors.every((c) => c === colors[0]) ? colors[0] : null;
+          })()} opacity={(() => {
+            const all = els.map((el) => activeTextOpacity(el as TextElement, false));
+            return all.every((o) => o === all[0]) ? all[0] : null;
           })()} />
         </>
       )}

@@ -67,7 +67,7 @@ function leafNodes(node: any, out: any[] = []): any[] {
 /** Only well-formed colors of an equation whose LaTeX still matches; anything else is ignored (never colors another symbol). */
 export function activeMathColors(latex: string, colors: MathColors | null | undefined): MathColors['items'] {
   if (!colors || colors.src !== latex || !Array.isArray(colors.items)) return [];
-  return colors.items.filter((x) => Number.isInteger(x?.i) && x.i >= 0 && typeof x.c === 'string' && /^#[\da-f]{6}$/i.test(x.c));
+  return colors.items.filter((x) => Number.isInteger(x?.i) && x.i >= 0 && typeof x.c === 'string' && /^#([\da-f]{6}|[\da-f]{8})$/i.test(x.c));
 }
 
 export function renderTex(latex: string, display: boolean, colors?: MathColors | null): MathResult | MathError {
