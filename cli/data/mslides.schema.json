@@ -1,0 +1,1243 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "MathSlides .mslides, format version 1",
+ "type": "object",
+ "required": [
+  "format",
+  "version",
+  "deck",
+  "assets"
+ ],
+ "properties": {
+  "format": {
+   "const": "mathslides"
+  },
+  "version": {
+   "const": 1
+  },
+  "deck": {
+   "$ref": "#/$defs/Deck"
+  },
+  "assets": {
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/Asset"
+   }
+  }
+ },
+ "$defs": {
+  "PMNode": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "type": "string"
+    },
+    "attrs": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": {}
+    },
+    "content": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PMNode"
+     }
+    },
+    "marks": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "type": "string"
+       },
+       "attrs": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+       }
+      },
+      "required": [
+       "type"
+      ]
+     }
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "TextStyle": {
+   "type": "object",
+   "properties": {
+    "fontSize": {
+     "type": "number"
+    },
+    "color": {
+     "type": "string"
+    },
+    "align": {
+     "enum": [
+      "left",
+      "center",
+      "right"
+     ]
+    },
+    "lineHeight": {
+     "type": "number"
+    },
+    "fill": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "fontWeight": {
+     "type": "number",
+     "description": "Weight of the whole box (bold marks still apply on top). Absent = normal, as in older files."
+    },
+    "paraGap": {
+     "type": "number",
+     "description": "Space between paragraphs / list items, as a multiple of the font size. Absent = none, as in older files."
+    },
+    "balance": {
+     "const": true,
+     "description": "Lines of about equal length instead of a single word on the last one (titles placed by a layout). Absent = ordinary wrapping."
+    },
+    "fontFamily": {
+     "type": "string",
+     "description": "A SLIDE_FONTS id for this box. Absent = the presentation font (older files, and every box created with the default font)."
+    }
+   },
+   "required": [
+    "fontSize",
+    "color",
+    "align",
+    "lineHeight",
+    "fill"
+   ]
+  },
+  "LayoutSlot": {
+   "type": "object",
+   "properties": {
+    "area": {
+     "type": "string"
+    },
+    "order": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "area",
+    "order"
+   ]
+  },
+  "Anchor": {
+   "type": "object",
+   "properties": {
+    "to": {
+     "type": "string"
+    },
+    "u1": {
+     "type": "number"
+    },
+    "v1": {
+     "type": "number"
+    },
+    "u2": {
+     "type": "number"
+    },
+    "v2": {
+     "type": "number"
+    },
+    "auto": {
+     "const": true
+    }
+   },
+   "required": [
+    "to",
+    "u1",
+    "v1",
+    "u2",
+    "v2"
+   ]
+  },
+  "TextElement": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "text"
+    },
+    "doc": {
+     "$ref": "#/$defs/PMNode"
+    },
+    "style": {
+     "$ref": "#/$defs/TextStyle"
+    },
+    "role": {
+     "enum": [
+      "toc",
+      "subtitle-current",
+      "subtitle-next",
+      "references-title",
+      "references-list"
+     ]
+    },
+    "styleOverrides": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "fontSize",
+       "color",
+       "align",
+       "lineHeight",
+       "fontWeight",
+       "paraGap"
+      ]
+     },
+     "description": "Style properties the user set by hand: the design tokens no longer write them."
+    },
+    "borderColor": {
+     "type": "string",
+     "description": "Instance border color (#rrggbb), drawn on the box bounds. Absent = no border."
+    },
+    "id": {
+     "type": "string"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "caption": {
+     "type": "string",
+     "description": "Optional plain-text caption drawn left-aligned below the element (below a line's bounding box) at the element's width.\nAbsent / empty = no caption (older files have none); '' only exists while it is being edited. Never auto-numbered."
+    },
+    "captionSize": {
+     "type": "number",
+     "description": "px size of a caption outside the layout. Absent = 14 (made before 1.4)."
+    },
+    "slot": {
+     "$ref": "#/$defs/LayoutSlot",
+     "description": "Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it."
+    },
+    "captionFrame": {
+     "type": "object",
+     "properties": {
+      "dx": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "size": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "dx",
+      "w"
+     ],
+     "description": "Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element."
+    },
+    "anchor": {
+     "$ref": "#/$defs/Anchor",
+     "description": "Link to another element of the slide that this one follows (see model/anchor). Absent = independent."
+    },
+    "cropped": {
+     "const": true,
+     "description": "What this linked mark points at was cropped away: not drawn anywhere until the crop shows it again (written by model/anchor)."
+    },
+    "noAutoLink": {
+     "const": true,
+     "description": "The user removed a link by hand: never link this element automatically again."
+    }
+   },
+   "required": [
+    "type",
+    "doc",
+    "style",
+    "id",
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  },
+  "ImageCrop": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  },
+  "ImageElement": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "image"
+    },
+    "assetId": {
+     "type": "string"
+    },
+    "crop": {
+     "$ref": "#/$defs/ImageCrop",
+     "description": "Absent (older files, uncropped images) = the whole image."
+    },
+    "borderColor": {
+     "type": "string",
+     "description": "Instance border color (#rrggbb), drawn on the image bounds. Absent = no border."
+    },
+    "radius": {
+     "type": "number",
+     "description": "Corner radius in slide px (absent / 0 = square, as in older files). Rendered clamped to half the shorter side."
+    },
+    "link": {
+     "type": "string",
+     "description": "http(s) address or `#slide-<id>` (see model/slideLink) opened by clicking the picture while presenting and in exports."
+    },
+    "id": {
+     "type": "string"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "caption": {
+     "type": "string",
+     "description": "Optional plain-text caption drawn left-aligned below the element (below a line's bounding box) at the element's width.\nAbsent / empty = no caption (older files have none); '' only exists while it is being edited. Never auto-numbered."
+    },
+    "captionSize": {
+     "type": "number",
+     "description": "px size of a caption outside the layout. Absent = 14 (made before 1.4)."
+    },
+    "slot": {
+     "$ref": "#/$defs/LayoutSlot",
+     "description": "Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it."
+    },
+    "captionFrame": {
+     "type": "object",
+     "properties": {
+      "dx": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "size": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "dx",
+      "w"
+     ],
+     "description": "Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element."
+    },
+    "anchor": {
+     "$ref": "#/$defs/Anchor",
+     "description": "Link to another element of the slide that this one follows (see model/anchor). Absent = independent."
+    },
+    "cropped": {
+     "const": true,
+     "description": "What this linked mark points at was cropped away: not drawn anywhere until the crop shows it again (written by model/anchor)."
+    },
+    "noAutoLink": {
+     "const": true,
+     "description": "The user removed a link by hand: never link this element automatically again."
+    }
+   },
+   "required": [
+    "type",
+    "assetId",
+    "id",
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  },
+  "ShapeElement": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "shape"
+    },
+    "shape": {
+     "enum": [
+      "rect",
+      "roundRect",
+      "ellipse",
+      "blockArrow"
+     ]
+    },
+    "fill": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "stroke": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "strokeWidth": {
+     "type": "number"
+    },
+    "radius": {
+     "type": "number"
+    },
+    "shaft": {
+     "type": "number",
+     "description": "blockArrow only: shaft thickness (fraction of height) and arrowhead length (fraction of width). Absent = defaults."
+    },
+    "head": {
+     "type": "number"
+    },
+    "doc": {
+     "$ref": "#/$defs/PMNode",
+     "description": "Optional text inside the shape (same rich-text document as text boxes). Absent / empty = no text."
+    },
+    "textStyle": {
+     "$ref": "#/$defs/TextStyle",
+     "description": "Text defaults (size, color, align, line height); absent = centered body text."
+    },
+    "autoFit": {
+     "type": "number",
+     "description": "Wanted text size, px: text that does not fit is set a few steps smaller. Absent = never (older files, sizes set by hand)."
+    },
+    "id": {
+     "type": "string"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "caption": {
+     "type": "string",
+     "description": "Optional plain-text caption drawn left-aligned below the element (below a line's bounding box) at the element's width.\nAbsent / empty = no caption (older files have none); '' only exists while it is being edited. Never auto-numbered."
+    },
+    "captionSize": {
+     "type": "number",
+     "description": "px size of a caption outside the layout. Absent = 14 (made before 1.4)."
+    },
+    "slot": {
+     "$ref": "#/$defs/LayoutSlot",
+     "description": "Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it."
+    },
+    "captionFrame": {
+     "type": "object",
+     "properties": {
+      "dx": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "size": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "dx",
+      "w"
+     ],
+     "description": "Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element."
+    },
+    "anchor": {
+     "$ref": "#/$defs/Anchor",
+     "description": "Link to another element of the slide that this one follows (see model/anchor). Absent = independent."
+    },
+    "cropped": {
+     "const": true,
+     "description": "What this linked mark points at was cropped away: not drawn anywhere until the crop shows it again (written by model/anchor)."
+    },
+    "noAutoLink": {
+     "const": true,
+     "description": "The user removed a link by hand: never link this element automatically again."
+    }
+   },
+   "required": [
+    "type",
+    "shape",
+    "fill",
+    "stroke",
+    "strokeWidth",
+    "radius",
+    "id",
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  },
+  "LineElement": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "line"
+    },
+    "x1": {
+     "type": "number"
+    },
+    "y1": {
+     "type": "number"
+    },
+    "x2": {
+     "type": "number"
+    },
+    "y2": {
+     "type": "number"
+    },
+    "stroke": {
+     "type": "string"
+    },
+    "strokeWidth": {
+     "type": "number"
+    },
+    "arrowEnd": {
+     "type": "boolean"
+    },
+    "arrowStart": {
+     "type": "boolean"
+    },
+    "dashed": {
+     "type": "boolean"
+    },
+    "role": {
+     "const": "divider",
+     "description": "Set only on Markdown/slash dividers: endpoint drags stay horizontal unless ⌥ is held. Absent = ordinary line."
+    },
+    "id": {
+     "type": "string"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "caption": {
+     "type": "string",
+     "description": "Optional plain-text caption drawn left-aligned below the element (below a line's bounding box) at the element's width.\nAbsent / empty = no caption (older files have none); '' only exists while it is being edited. Never auto-numbered."
+    },
+    "captionSize": {
+     "type": "number",
+     "description": "px size of a caption outside the layout. Absent = 14 (made before 1.4)."
+    },
+    "slot": {
+     "$ref": "#/$defs/LayoutSlot",
+     "description": "Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it."
+    },
+    "captionFrame": {
+     "type": "object",
+     "properties": {
+      "dx": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "size": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "dx",
+      "w"
+     ],
+     "description": "Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element."
+    },
+    "anchor": {
+     "$ref": "#/$defs/Anchor",
+     "description": "Link to another element of the slide that this one follows (see model/anchor). Absent = independent."
+    },
+    "cropped": {
+     "const": true,
+     "description": "What this linked mark points at was cropped away: not drawn anywhere until the crop shows it again (written by model/anchor)."
+    },
+    "noAutoLink": {
+     "const": true,
+     "description": "The user removed a link by hand: never link this element automatically again."
+    }
+   },
+   "required": [
+    "type",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "stroke",
+    "strokeWidth",
+    "arrowEnd",
+    "arrowStart",
+    "dashed",
+    "id",
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  },
+  "EmojiElement": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "emoji"
+    },
+    "emoji": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "caption": {
+     "type": "string",
+     "description": "Optional plain-text caption drawn left-aligned below the element (below a line's bounding box) at the element's width.\nAbsent / empty = no caption (older files have none); '' only exists while it is being edited. Never auto-numbered."
+    },
+    "captionSize": {
+     "type": "number",
+     "description": "px size of a caption outside the layout. Absent = 14 (made before 1.4)."
+    },
+    "slot": {
+     "$ref": "#/$defs/LayoutSlot",
+     "description": "Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it."
+    },
+    "captionFrame": {
+     "type": "object",
+     "properties": {
+      "dx": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "size": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "dx",
+      "w"
+     ],
+     "description": "Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element."
+    },
+    "anchor": {
+     "$ref": "#/$defs/Anchor",
+     "description": "Link to another element of the slide that this one follows (see model/anchor). Absent = independent."
+    },
+    "cropped": {
+     "const": true,
+     "description": "What this linked mark points at was cropped away: not drawn anywhere until the crop shows it again (written by model/anchor)."
+    },
+    "noAutoLink": {
+     "const": true,
+     "description": "The user removed a link by hand: never link this element automatically again."
+    }
+   },
+   "required": [
+    "type",
+    "emoji",
+    "id",
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  },
+  "TableCell": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "$ref": "#/$defs/PMNode"
+    },
+    "fill": {
+     "type": "string",
+     "description": "Custom background (#rrggbb). Absent = the style's default (none, or the Header style's gray). Always wins over the style fill."
+    },
+    "rowSpan": {
+     "type": "number",
+     "description": "Merged cell (top-left anchor of the block): how many rows / columns it spans (absent = 1). The cells it covers stay in the grid as `covered`."
+    },
+    "colSpan": {
+     "type": "number"
+    },
+    "covered": {
+     "const": true,
+     "description": "Hidden by the merged cell that covers it. Its (empty) doc is kept so the grid stays rectangular and unmerging restores plain cells."
+    }
+   },
+   "required": [
+    "doc"
+   ]
+  },
+  "TableElement": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "table"
+    },
+    "cols": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/TableCell"
+      }
+     }
+    },
+    "style": {
+     "enum": [
+      "minimal",
+      "grid",
+      "header"
+     ],
+     "description": "Appearance preset. Phase 1 renders 'minimal'; the others are reserved."
+    },
+    "headerRow": {
+     "type": "boolean",
+     "description": "First row is emphasized (header)."
+    },
+    "textStyle": {
+     "$ref": "#/$defs/TextStyle",
+     "description": "Table-wide text defaults (same shape as a text box's style; `fill` is unused)."
+    },
+    "padScale": {
+     "type": "number",
+     "description": "Multiplier of the cell padding (absent = 1). Whole-table resizing scales it together with the text, so the table keeps its proportions."
+    },
+    "borderColor": {
+     "type": "string",
+     "description": "Custom line color (#rrggbb) for every table line (width stays fixed). Absent = the style's default grays."
+    },
+    "styleOverrides": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "fontSize",
+       "color",
+       "lineHeight"
+      ]
+     },
+     "description": "Text style properties the user set by hand: the design tokens no longer write them."
+    },
+    "id": {
+     "type": "string"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "caption": {
+     "type": "string",
+     "description": "Optional plain-text caption drawn left-aligned below the element (below a line's bounding box) at the element's width.\nAbsent / empty = no caption (older files have none); '' only exists while it is being edited. Never auto-numbered."
+    },
+    "captionSize": {
+     "type": "number",
+     "description": "px size of a caption outside the layout. Absent = 14 (made before 1.4)."
+    },
+    "slot": {
+     "$ref": "#/$defs/LayoutSlot",
+     "description": "Place of this element in the slide's layout (see model/layout). Absent = free placement: the layout engine never touches it."
+    },
+    "captionFrame": {
+     "type": "object",
+     "properties": {
+      "dx": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "size": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "dx",
+      "w"
+     ],
+     "description": "Caption box of a slotted element relative to the element (written by the layout engine). Absent = the default below the element."
+    },
+    "anchor": {
+     "$ref": "#/$defs/Anchor",
+     "description": "Link to another element of the slide that this one follows (see model/anchor). Absent = independent."
+    },
+    "cropped": {
+     "const": true,
+     "description": "What this linked mark points at was cropped away: not drawn anywhere until the crop shows it again (written by model/anchor)."
+    },
+    "noAutoLink": {
+     "const": true,
+     "description": "The user removed a link by hand: never link this element automatically again."
+    }
+   },
+   "required": [
+    "type",
+    "cols",
+    "rows",
+    "style",
+    "headerRow",
+    "textStyle",
+    "id",
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  },
+  "TypeSizes": {
+   "type": "object",
+   "properties": {
+    "deckTitle": {
+     "type": "number"
+    },
+    "title": {
+     "type": "number"
+    },
+    "heading": {
+     "type": "number"
+    },
+    "body": {
+     "type": "number"
+    },
+    "caption": {
+     "type": "number"
+    }
+   }
+  },
+  "SlideLayout": {
+   "type": "object",
+   "properties": {
+    "preset": {
+     "enum": [
+      "toc",
+      "title",
+      "title-left",
+      "section",
+      "content",
+      "two-column",
+      "three-column",
+      "two-row",
+      "image-left",
+      "image-right",
+      "figure",
+      "equation",
+      "code",
+      "compare",
+      "result",
+      "takeaway",
+      "finish",
+      "blank"
+     ]
+    },
+    "cover": {
+     "const": "full",
+     "description": "Title slides with four texts: line above the title, title, subtitle, details. Absent = title and subtitle only (made up to 1.4.0): never changed by itself."
+    },
+    "ratios": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      }
+     },
+     "description": "Changed proportions of named splits (e.g. { columns: [60, 40] }). Absent = the preset's own."
+    },
+    "density": {
+     "enum": [
+      "normal",
+      "compact"
+     ],
+     "description": "'compact' = one step smaller body text and spacing; only ever set by the user."
+    },
+    "held": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Empty areas that keep the room their hint had, because something was typed around them (see model/layout/room.ts)."
+    },
+    "sizes": {
+     "$ref": "#/$defs/TypeSizes",
+     "description": "Sizes from Settings where they differ from the deck's: for slides added after they were changed."
+    }
+   },
+   "required": [
+    "preset"
+   ]
+  },
+  "Slide": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "background": {
+     "type": "string"
+    },
+    "elements": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/TextElement"
+       },
+       {
+        "$ref": "#/$defs/ImageElement"
+       },
+       {
+        "$ref": "#/$defs/ShapeElement"
+       },
+       {
+        "$ref": "#/$defs/LineElement"
+       },
+       {
+        "$ref": "#/$defs/EmojiElement"
+       },
+       {
+        "$ref": "#/$defs/TableElement"
+       }
+      ]
+     }
+    },
+    "notes": {
+     "type": "string"
+    },
+    "reference": {
+     "type": "string",
+     "description": "Citation shown bottom-right in the footer. Optional: older files have none."
+    },
+    "citations": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Academic citations shown in the footer (ids into Deck.citations, e.g. \"arxiv:1706.03762\")."
+    },
+    "layout": {
+     "$ref": "#/$defs/SlideLayout",
+     "description": "Automatic layout. Absent = every element is placed freely (all older slides)."
+    },
+    "kind": {
+     "enum": [
+      "toc",
+      "title",
+      "subtitle",
+      "references",
+      "thanks"
+     ],
+     "description": "Structural slide type. Absent = ordinary slide."
+    },
+    "sectionId": {
+     "type": "string",
+     "description": "For kind 'subtitle': the TOC section it belongs to."
+    }
+   },
+   "required": [
+    "id",
+    "background",
+    "elements",
+    "notes"
+   ]
+  },
+  "Section": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "subtitleSlideId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "title",
+    "subtitleSlideId"
+   ]
+  },
+  "Citation": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "type": {
+     "const": "arxiv"
+    },
+    "sourceId": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "loading",
+      "ok",
+      "error"
+     ]
+    },
+    "title": {
+     "type": "string"
+    },
+    "authors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "year": {
+     "type": "number"
+    },
+    "shortCitation": {
+     "type": "string"
+    },
+    "fullCitation": {
+     "type": "string"
+    },
+    "error": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "type",
+    "sourceId",
+    "url",
+    "status"
+   ]
+  },
+  "DeckDesign": {
+   "type": "object",
+   "properties": {
+    "base": {
+     "enum": [
+      "standard",
+      "academic",
+      "classic"
+     ],
+     "description": "'standard' = the design of new decks (64/40/25/16); 'academic' = its predecessor with finer steps, for decks saved with it; 'classic' = keeps the look of decks made before layouts existed."
+    },
+    "sizes": {
+     "$ref": "#/$defs/TypeSizes",
+     "description": "px sizes that replace the base's own."
+    },
+    "scale": {
+     "enum": [
+      "small",
+      "large"
+     ],
+     "description": "All text sizes together."
+    },
+    "margins": {
+     "enum": [
+      "narrow",
+      "wide"
+     ],
+     "description": "Slide margins and the gaps between areas."
+    },
+    "spacing": {
+     "enum": [
+      "tight",
+      "loose"
+     ],
+     "description": "Line and paragraph spacing of running text."
+    },
+    "accent": {
+     "type": "string",
+     "description": "Accent color (#rrggbb): headings, section slides and their background."
+    },
+    "pageNumber": {
+     "enum": [
+      "number",
+      "none"
+     ],
+     "description": "Slide number: absent = \"3/12\", 'number' = \"3\"."
+    }
+   },
+   "required": [
+    "base"
+   ]
+  },
+  "Deck": {
+   "type": "object",
+   "properties": {
+    "version": {
+     "const": 1
+    },
+    "id": {
+     "type": "string",
+     "description": "Stable identity of the presentation (recovery entries are updated, not duplicated). Optional for older files."
+    },
+    "title": {
+     "type": "string",
+     "description": "Presentation/project title (export default file name)."
+    },
+    "slides": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Slide"
+     }
+    },
+    "titleElementId": {
+     "type": "string",
+     "description": "The Title Slide's main title box. Editing its text updates `title`.\nExplicit link (not inferred from size/position); absent in older files = no syncing."
+    },
+    "sections": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Section"
+     },
+     "description": "Table of Contents sections (derived from the TOC box; maps section → Sub-title slide)."
+    },
+    "fontFamily": {
+     "type": "string",
+     "description": "Presentation font (a SLIDE_FONTS id). Absent = NanumSquare."
+    },
+    "themeColor": {
+     "type": "string",
+     "description": "Presentation theme color (#rrggbb). Absent = White (no theme decorations)."
+    },
+    "citations": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": {
+      "$ref": "#/$defs/Citation"
+     },
+     "description": "Citation metadata registry."
+    },
+    "design": {
+     "$ref": "#/$defs/DeckDesign",
+     "description": "Design of slides that use a layout. Absent = no slide has ever used one (older decks)."
+    }
+   },
+   "required": [
+    "version",
+    "title",
+    "slides"
+   ]
+  },
+  "Asset": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "mime": {
+     "type": "string"
+    },
+    "dataUrl": {
+     "type": "string"
+    },
+    "width": {
+     "type": "number"
+    },
+    "height": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "id",
+    "mime",
+    "dataUrl",
+    "width",
+    "height"
+   ]
+  }
+ }
+}

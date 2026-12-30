@@ -1,6 +1,8 @@
 # v1.5.0 인계
 
-**상태 (2026-12-29): v1.5.0 정식 공개와 설치 앱 업데이트 완료. 진행 중인 작업과 예정된 추가 개발은 없음.**
+**상태 (2026-12-29): v1.5.0 정식 공개와 설치 앱 업데이트 완료.**
+
+**개발 중 (2026-12-31): 브랜치 `feature/ai-interface`에 AI용 명령줄 도구 `mslides`(1단계)를 커밋했다. 푸시, main 병합, 배포는 하지 않았다.** `src/`와 `electron/`은 바꾸지 않았다. 구조는 `docs/DEVELOPMENT.md`, 규칙과 남은 개선점, 앱에 포함하는 계획은 `docs/PROJECT_STATUS.md`의 "AI interface"에 있다. 푸시, 병합, 앱 포함(패키징), 배포, 2단계(Slide Archive)는 각각 사용자 승인이 필요하다.
 
 - 릴리스: https://github.com/Kimtona/math-slides/releases/tag/v1.5.0 (태그 `v1.5.0` = `9fb0d94`). 그 뒤의 커밋은 문서만 바꿨다.
 - 전체 테스트 46개, 타입 검사, 빌드, main CI, 태그 CI 통과. CI가 만든 배포 파일의 앱 코드는 로컬에서 테스트한 빌드와 같다.

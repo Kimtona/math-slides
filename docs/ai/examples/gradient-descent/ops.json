@@ -1,0 +1,125 @@
+{
+ "ops": [
+  {
+   "op": "addSlide",
+   "layout": "title",
+   "areas": {
+    "eyebrow": "Example deck for mslides",
+    "title": "Gradient descent",
+    "meta": "Why the step size decides everything",
+    "details": "Made only with an operations file"
+   }
+  },
+  {
+   "op": "addSlide",
+   "layout": "toc",
+   "areas": {
+    "title": "Contents",
+    "body": "1. The update\n2. The step size"
+   }
+  },
+  {
+   "op": "addSlide",
+   "after": "$part-1",
+   "name": "rule",
+   "layout": "equation",
+   "notes": "Draw the slope at one point on the board before showing the formula.",
+   "areas": {
+    "title": "Each step moves against the slope",
+    "lead": "The gradient points uphill, so we go the other way:",
+    "equation": "$$\\theta_{t+1} = \\theta_t - \\eta\\,\\nabla L(\\theta_t)$$",
+    "body": "- $\\theta_t$: the parameters after $t$ steps\n- $\\nabla L(\\theta_t)$: the gradient of the loss at that point\n- $\\eta$: the step size, **the only number we choose**"
+   }
+  },
+  {
+   "op": "addSlide",
+   "layout": "code",
+   "areas": {
+    "title": "The whole method is one line in a loop",
+    "lead": "For the loss $L(x, y) = \\tfrac{1}{2}(x^2 + 10y^2)$:",
+    "code": "```python\nimport numpy as np\n\ntheta = np.array([-4.0, 1.5])\nfor step in range(1000):\n    gradient = np.array([1, 10]) * theta\n    theta = theta - eta * gradient\n```",
+    "body": "The loss is ten times steeper along $y$ than along $x$. That makes the step size hard to choose."
+   }
+  },
+  {
+   "op": "addSlide",
+   "after": "$part-2",
+   "layout": "figure",
+   "areas": {
+    "title": "A large step overshoots the narrow valley",
+    "body": "The first 13 steps from the same start, on the loss of the last slide:",
+    "media": {
+     "image": "paths.svg",
+     "caption": "Lines of equal loss, and the way of two step sizes"
+    }
+   }
+  },
+  {
+   "op": "addSlide",
+   "layout": "compare",
+   "areas": {
+    "title": "Both extremes waste steps",
+    "a-heading": "Step size too small",
+    "a": "- Goes straight to the valley\n- Creeps along its floor\n- Safe, but slow",
+    "b-heading": "Step size too large",
+    "b": "- Jumps from wall to wall\n- Every jump can be larger than the last\n- Fast, or not at all",
+    "body": "The steepest direction limits the step size: here $\\eta < \\tfrac{2}{10}$. The rule itself is on [its own slide](#slide-$rule)."
+   }
+  },
+  {
+   "op": "addSlide",
+   "layout": "result",
+   "areas": {
+    "title": "Nearly four times the step, a quarter of the work",
+    "media": {
+     "table": {
+      "header": true,
+      "rows": [
+       [
+        "Step size η",
+        "Steps until the distance is below 0.001"
+       ],
+       [
+        "0.01",
+        "826"
+       ],
+       [
+        "0.05",
+        "162"
+       ],
+       [
+        "0.10",
+        "79"
+       ],
+       [
+        "0.18",
+        "**42**"
+       ],
+       [
+        "0.21",
+        "diverges"
+       ]
+      ]
+     },
+     "caption": "Computed with the code of this deck, from the start (−4, 1.5)"
+    },
+    "body": "Beyond the limit of 0.20 the same method never arrives."
+   }
+  },
+  {
+   "op": "addSlide",
+   "layout": "takeaway",
+   "areas": {
+    "title": "Take the largest step that the steepest direction allows",
+    "body": "Then look for ways to make all directions equally steep."
+   }
+  },
+  {
+   "op": "addSlide",
+   "layout": "finish",
+   "areas": {
+    "title": "Questions?"
+   }
+  }
+ ]
+}

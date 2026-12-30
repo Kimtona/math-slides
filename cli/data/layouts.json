@@ -1,0 +1,497 @@
+[
+ {
+  "id": "title",
+  "areas": [
+   {
+    "name": "eyebrow",
+    "size": 16,
+    "w": 1152,
+    "letters": 153
+   },
+   {
+    "name": "title",
+    "size": 64,
+    "w": 1152,
+    "letters": 38
+   },
+   {
+    "name": "meta",
+    "size": 25,
+    "w": 1152,
+    "letters": 98
+   },
+   {
+    "name": "details",
+    "size": 16,
+    "w": 1152,
+    "letters": 153
+   }
+  ]
+ },
+ {
+  "id": "title-left",
+  "areas": [
+   {
+    "name": "eyebrow",
+    "size": 16,
+    "w": 1152,
+    "letters": 153
+   },
+   {
+    "name": "title",
+    "size": 64,
+    "w": 1152,
+    "letters": 38
+   },
+   {
+    "name": "meta",
+    "size": 25,
+    "w": 1152,
+    "letters": 98
+   },
+   {
+    "name": "details",
+    "size": 16,
+    "w": 1152,
+    "letters": 153
+   }
+  ]
+ },
+ {
+  "id": "toc",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 1152,
+    "h": 526,
+    "lines": 12,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "section",
+  "areas": [
+   {
+    "name": "title",
+    "size": 64,
+    "w": 1152,
+    "letters": 38
+   },
+   {
+    "name": "meta",
+    "size": 25,
+    "w": 1152,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "content",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 1152,
+    "h": 526,
+    "lines": 13,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "two-column",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "a-heading",
+    "size": 25,
+    "w": 552,
+    "letters": 47
+   },
+   {
+    "name": "b-heading",
+    "size": 25,
+    "w": 552,
+    "letters": 47
+   },
+   {
+    "name": "a",
+    "size": 25,
+    "w": 552,
+    "h": 480,
+    "lines": 12,
+    "letters": 47
+   },
+   {
+    "name": "b",
+    "size": 25,
+    "w": 552,
+    "h": 480,
+    "lines": 12,
+    "letters": 47
+   }
+  ],
+  "ratios": "columns"
+ },
+ {
+  "id": "three-column",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "a-heading",
+    "size": 25,
+    "w": 352,
+    "letters": 30
+   },
+   {
+    "name": "b-heading",
+    "size": 25,
+    "w": 352,
+    "letters": 30
+   },
+   {
+    "name": "c-heading",
+    "size": 25,
+    "w": 352,
+    "letters": 30
+   },
+   {
+    "name": "a",
+    "size": 25,
+    "w": 352,
+    "h": 480,
+    "lines": 12,
+    "letters": 30
+   },
+   {
+    "name": "b",
+    "size": 25,
+    "w": 352,
+    "h": 480,
+    "lines": 12,
+    "letters": 30
+   },
+   {
+    "name": "c",
+    "size": 25,
+    "w": 352,
+    "h": 480,
+    "lines": 12,
+    "letters": 30
+   }
+  ],
+  "ratios": "columns"
+ },
+ {
+  "id": "two-row",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "a",
+    "size": 25,
+    "w": 1152,
+    "h": 249,
+    "lines": 6,
+    "letters": 98
+   },
+   {
+    "name": "b",
+    "size": 25,
+    "w": 1152,
+    "h": 249,
+    "lines": 6,
+    "letters": 98
+   }
+  ],
+  "ratios": "rows"
+ },
+ {
+  "id": "image-left",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "media",
+    "size": 25,
+    "w": 607,
+    "h": 526,
+    "lines": 13,
+    "letters": 51
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 497,
+    "h": 526,
+    "lines": 13,
+    "letters": 42
+   }
+  ],
+  "ratios": "columns"
+ },
+ {
+  "id": "image-right",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 497,
+    "h": 526,
+    "lines": 13,
+    "letters": 42
+   },
+   {
+    "name": "media",
+    "size": 25,
+    "w": 607,
+    "h": 526,
+    "lines": 13,
+    "letters": 51
+   }
+  ],
+  "ratios": "columns"
+ },
+ {
+  "id": "figure",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 1152,
+    "h": 440,
+    "lines": 11,
+    "letters": 98
+   },
+   {
+    "name": "media",
+    "size": 25,
+    "w": 1152,
+    "h": 469,
+    "lines": 11,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "equation",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "lead",
+    "size": 25,
+    "w": 1152,
+    "letters": 98
+   },
+   {
+    "name": "equation",
+    "size": 32,
+    "w": 1152
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 1152,
+    "h": 359,
+    "lines": 9,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "code",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "lead",
+    "size": 25,
+    "w": 1152,
+    "letters": 98
+   },
+   {
+    "name": "code",
+    "size": 25,
+    "w": 1152,
+    "h": 401,
+    "lines": 11
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 1152,
+    "h": 359,
+    "lines": 9,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "compare",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "a-heading",
+    "size": 25,
+    "w": 552,
+    "letters": 47
+   },
+   {
+    "name": "b-heading",
+    "size": 25,
+    "w": 552,
+    "letters": 47
+   },
+   {
+    "name": "a",
+    "size": 25,
+    "w": 552,
+    "h": 400,
+    "lines": 10,
+    "letters": 47
+   },
+   {
+    "name": "b",
+    "size": 25,
+    "w": 552,
+    "h": 400,
+    "lines": 10,
+    "letters": 47
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 1152,
+    "h": 400,
+    "lines": 10,
+    "letters": 98
+   }
+  ],
+  "ratios": "columns"
+ },
+ {
+  "id": "result",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "media",
+    "size": 25,
+    "w": 1152,
+    "h": 440,
+    "lines": 11,
+    "letters": 98
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 1152,
+    "h": 440,
+    "lines": 11,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "takeaway",
+  "areas": [
+   {
+    "name": "title",
+    "size": 40,
+    "w": 1152,
+    "letters": 61
+   },
+   {
+    "name": "body",
+    "size": 25,
+    "w": 1152,
+    "h": 506,
+    "lines": 15,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "finish",
+  "areas": [
+   {
+    "name": "title",
+    "size": 64,
+    "w": 1152,
+    "letters": 38
+   },
+   {
+    "name": "meta",
+    "size": 25,
+    "w": 1152,
+    "letters": 98
+   }
+  ]
+ },
+ {
+  "id": "blank",
+  "areas": []
+ }
+]

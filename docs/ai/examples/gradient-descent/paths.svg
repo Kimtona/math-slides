@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="440" viewBox="0 0 1000 440" font-family="Helvetica, Arial, sans-serif">
+<rect width="1000" height="440" fill="#ffffff"/>
+<ellipse cx="500" cy="220" rx="105.0" ry="33.2" fill="none" stroke="#c9d3e3" stroke-width="2"/>
+<ellipse cx="500" cy="220" rx="210.0" ry="66.4" fill="none" stroke="#c9d3e3" stroke-width="2"/>
+<ellipse cx="500" cy="220" rx="315.0" ry="99.6" fill="none" stroke="#c9d3e3" stroke-width="2"/>
+<ellipse cx="500" cy="220" rx="420.0" ry="132.8" fill="none" stroke="#c9d3e3" stroke-width="2"/>
+<polyline fill="none" stroke="#23478b" stroke-width="3" points="80.0,62.5 101.0,141.2 120.9,180.6 139.9,200.3 157.9,210.2 175.0,215.1 191.3,217.5 206.7,218.8 221.4,219.4 235.3,219.7 248.5,219.8 261.1,219.9 273.0,220.0 284.4,220.0"/>
+<circle cx="80.0" cy="62.5" r="5" fill="#23478b"/>
+<circle cx="101.0" cy="141.2" r="5" fill="#23478b"/>
+<circle cx="120.9" cy="180.6" r="5" fill="#23478b"/>
+<circle cx="139.9" cy="200.3" r="5" fill="#23478b"/>
+<circle cx="157.9" cy="210.2" r="5" fill="#23478b"/>
+<circle cx="175.0" cy="215.1" r="5" fill="#23478b"/>
+<circle cx="191.3" cy="217.5" r="5" fill="#23478b"/>
+<circle cx="206.7" cy="218.8" r="5" fill="#23478b"/>
+<circle cx="221.4" cy="219.4" r="5" fill="#23478b"/>
+<circle cx="235.3" cy="219.7" r="5" fill="#23478b"/>
+<circle cx="248.5" cy="219.8" r="5" fill="#23478b"/>
+<circle cx="261.1" cy="219.9" r="5" fill="#23478b"/>
+<circle cx="273.0" cy="220.0" r="5" fill="#23478b"/>
+<circle cx="284.4" cy="220.0" r="5" fill="#23478b"/>
+<polyline fill="none" stroke="#c0562b" stroke-width="3" points="80.0,62.5 155.6,346.0 217.6,119.2 268.4,300.6 310.1,155.5 344.3,271.6 372.3,178.7 395.3,253.0 414.1,193.6 429.6,241.1 442.3,203.1 452.7,233.5 461.2,209.2 468.2,228.7"/>
+<circle cx="80.0" cy="62.5" r="5" fill="#c0562b"/>
+<circle cx="155.6" cy="346.0" r="5" fill="#c0562b"/>
+<circle cx="217.6" cy="119.2" r="5" fill="#c0562b"/>
+<circle cx="268.4" cy="300.6" r="5" fill="#c0562b"/>
+<circle cx="310.1" cy="155.5" r="5" fill="#c0562b"/>
+<circle cx="344.3" cy="271.6" r="5" fill="#c0562b"/>
+<circle cx="372.3" cy="178.7" r="5" fill="#c0562b"/>
+<circle cx="395.3" cy="253.0" r="5" fill="#c0562b"/>
+<circle cx="414.1" cy="193.6" r="5" fill="#c0562b"/>
+<circle cx="429.6" cy="241.1" r="5" fill="#c0562b"/>
+<circle cx="442.3" cy="203.1" r="5" fill="#c0562b"/>
+<circle cx="452.7" cy="233.5" r="5" fill="#c0562b"/>
+<circle cx="461.2" cy="209.2" r="5" fill="#c0562b"/>
+<circle cx="468.2" cy="228.7" r="5" fill="#c0562b"/>
+<circle cx="500" cy="220" r="7" fill="#1f2937"/><text x="514" y="214" font-size="20" fill="#1f2937">minimum</text>
+<text x="92" y="44" font-size="20" fill="#1f2937">start</text>
+<rect x="770" y="24" width="28" height="6" fill="#23478b"/><text x="808" y="34" font-size="20" fill="#1f2937">step size 0.05</text>
+<rect x="770" y="56" width="28" height="6" fill="#c0562b"/><text x="808" y="66" font-size="20" fill="#1f2937">step size 0.18</text>
+</svg>

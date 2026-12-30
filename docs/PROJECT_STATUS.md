@@ -1,5 +1,34 @@
 # MathSlides Project Status
 
+## AI interface (branch `feature/ai-interface`, not released)
+
+`.mslides` JSON stays the only source of truth. AI assistants edit it through `cli/mslides.mjs`, never by hand; Markdown is only the way to write a text into an operation. The app has no AI, no API key and no Markdown editor, on purpose. Structure and commands: `docs/DEVELOPMENT.md`; public documents: `docs/ai/`.
+
+- **Untouched means identical.** `cli/lib/merge.mjs` compares the deck before and after the operations *as the app opened it* and keeps the JSON of the file for everything that is equal, so what the app fills in on opening never leaks into slides nobody edited. The engine refuses an edit that would change a slide no operation names.
+- **Conflicts.** Each slide has a `base` (hash of its JSON); `apply` needs it for every slide it changes. The file is compared with the bytes that were read again right before the new file takes its place (`saveDeck` in `cli/lib/files.mjs`): temp file, fsync, backup, compare, rename.
+- **The app does not notice changes from outside.** If a deck is open in the app while `mslides` edits the file in place, saving in the app overwrites that edit. Until the app checks this, `apply` writes a copy unless told otherwise.
+- Table cells hold no equations, lists or code (the cell editor would drop them), so `mslides` refuses them.
+
+### Open points from the last independent trial (2026-12-31)
+
+A new session that knew nothing of the project made and edited decks with the committed `cli/` and `docs/ai/`. It succeeded; these are left as they were, so that what was tried is what was committed. After a change here, try again.
+
+- `FORMAT_SPEC.md` says the commands work offline; the first drawing fetches Electron.
+- `new` and `apply` save a deck with findings such as `overflow` and exit with 0; only `validate` exits with 2. Not documented clearly.
+- Lines in `array` equations (`\hline`, `|`) are not drawn, in the app 1.5.0 as well, and there is no warning. Tall brackets look rough.
+- `dense` counts table cells and LaTeX code as words.
+- `show` with one unknown slide gives none of the others. "Look at the slides: mslides render" leaves out the file. The documents name each other by file name, not as `mslides docs …`. Where the conclusion of `compare` stands is not documented.
+
+### Planned: `mslides` inside the app
+
+Decided on 2026-12-31, not started; needs an approval of its own because it changes the packaging and the start of the app. Goal: installing MathSlides is all it takes to use `mslides`.
+
+1. Put `dist-cli` (without its `package.json` dependency on Electron) into the resources of the app; `npm run dist:mac` builds it first. It has to stay outside of `app.asar`, or be read from there.
+2. The app's own program runs everything: `ELECTRON_RUN_AS_NODE=1` for the command, and a start option for the hidden engine window. A packaged Electron always starts `app.asar`, so `electron/main.cjs` has to recognise that option **before** the single-instance lock, the window and the user data folder, and run `engine.cjs` instead. `MSLIDES_ELECTRON` alone is not enough: it would open the user's MathSlides.
+3. A small script `mslides` for the PATH, put there by a menu item on request, never silently.
+4. To check: a running MathSlides and its data stay untouched while `mslides` works; signature of the changed bundle; start without Node.js on the computer; replacing the app by a newer one.
+5. In the app itself, before AI and people share one file in earnest: notice that an open file was changed from outside, and ask before saving over it.
+
 ## Version 1.5.0
 
 Everything of 1.4.0 (tagged, never published: see `CHANGELOG.md`) plus title slides with four texts, links to slides and on pictures, color opacity. `HANDOFF.md` has the state of the release and the known limits.

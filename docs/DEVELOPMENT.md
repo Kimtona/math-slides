@@ -62,6 +62,24 @@ Before every delete the path is re-checked: a real directory (not a symlink) own
 - No rotation or grouping. Crop is rectangular only.
 - Fonts with Korean glyphs (including NanumSquare) display `\` as `₩` in normal text. Equations are unaffected.
 
+## The command line `mslides`
+
+Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/`, `electron/` or the packaged app depends on it.
+
+| | |
+|---|---|
+| `cli/mslides.mjs`, `cli/lib/` | the command, in plain Node without dependencies: reading and saving files, checking operations files, Markdown, messages |
+| `cli/engine.cjs`, `cli/engine/` | the hidden Electron window and its page. The page imports the store, layout engine and renderer from `src/`; it has its own profile and no network |
+| `cli/data/`, `docs/ai/LAYOUTS.md` | generated from `src/model/types.ts` and `src/model/layout/presets.ts` |
+
+- `npm run cli:build` builds `dist-cli` (git-ignored), which runs on its own. After changes in `src/` build it again, or `mslides` uses the old layout engine.
+- `npm run cli:data` also writes the generated files. Tests fail when they do not match the code: after a change of the file format or of the layouts, run it and commit the result.
+- `npm run cli:typecheck` checks `cli/engine`.
+- A new layout also needs a sentence in `cli/build/layouts-doc.mjs`.
+- Tests: `tests/cli-model.mjs` (no Electron), `tests/cli-edit.mjs` (the command with the real engine), `tests/cli-gui.mjs` (one deck edited by `mslides`, the app, and `mslides` again).
+
+**Shipping it (planned, not started).** `mslides` is to come with the app: whoever has MathSlides installed needs no Node.js, no Electron and no source code for it. See "Planned: `mslides` inside the app" in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). `dist-cli` could also become an npm package (`"private": true` keeps it from being published), but that needs Node.js and fetches Electron (about 300 MB).
+
 ## Releases (maintainers)
 
 Pushing a version tag builds the DMG on GitHub Actions ([`release.yml`](../.github/workflows/release.yml)) and attaches it to a **draft** GitHub Release; nothing is published automatically.
