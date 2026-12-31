@@ -33,7 +33,7 @@ const server = await preview({ root, configLoader: 'runner', logLevel: 'error', 
 let bad = 0;
 const tidy = async (what, fn) => { try { await fn(); } catch (e) { bad++; console.log(`FAIL tidying up: ${what}\n${e.stack}`); } };
 /** This process also serves the pages of the apps: as long as a command runs here with execFileSync, no app can load anything. */
-const command = async (file, ...args) => { try { return (await promisify(execFile)(file, args, { encoding: 'utf8' })).stdout; } catch (e) { throw new Error(`${file} ${args.join(' ')}: ${e.code} ${e.stdout}${e.stderr}`); } };
+const command = async (file, ...args) => { try { return (await promisify(execFile)(file, args, { encoding: 'utf8' })).stdout; } catch (e) { throw Object.assign(new Error(`${file} ${args.join(' ')}: ${e.code} ${e.stdout}${e.stderr}`), { code: e.code }); } };
 
 /** One MathSlides with a profile of its own. Several of them are what several windows would be: the app itself has only one. */
 async function app(name, profile = path.join(top, `profile-${name}`)) {
@@ -330,7 +330,7 @@ async function smallDisk(name, mb) {
       // The volume is gone. The empty device is often still open in a service of macOS (storagekitd, seen on CI with nothing but hdiutil running),
       // and only then hdiutil may be asked again. Any other answer is a failure.
       const since = Date.now(); let asked = 0, other;
-      await until(async () => { asked++; try { await command('hdiutil', 'detach', device); } catch (e) { if (/ 16 .*Resource busy/s.test(e.message)) throw e; other = e; } return true; }, `${device} is given back`);
+      await until(async () => { asked++; try { await command('hdiutil', 'detach', device); } catch (e) { if (e.code === 16) throw e; other = e; /* 16 = busy; the text depends on the language of the system */ } return true; }, `${device} is given back`);
       if (other) throw other;
       if (asked > 1) console.log(`note: macOS kept the empty disk ${name} for ${Date.now() - since} ms`);
     },
