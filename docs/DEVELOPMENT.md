@@ -125,8 +125,7 @@ Pushing a version tag builds the DMG on GitHub Actions ([`release.yml`](../.gith
 
 To run the same build and checks without creating a tag or a GitHub Release:
 
-- **Before `release.yml` is on `main`:** push your branch to a `dry-run/…` name, for example `git push origin my-branch:dry-run/my-check`, and delete it afterwards with `git push origin --delete dry-run/my-check`. (GitHub only offers a manual "Run workflow" button for workflows that exist on the default branch.)
-- **After it is on `main`:** open **Actions → Release → Run workflow**, choose a branch, and tick **Also build and verify the DMG**, or untick **Run the full tests** for only the package. From a terminal: `gh workflow run release.yml --ref <branch> -f package=true`, or `-f run_tests=false`.
+Open **Actions → Release → Run workflow**, choose a branch, and tick **Also build and verify the DMG**, or untick **Run the full tests** for only the package. From a terminal: `gh workflow run release.yml --ref <branch> -f package=true`, or `-f run_tests=false`.
 
 A dry run uses the same test and `package` jobs as a release, so it builds the same DMG and runs the same `scripts/verify-macos-release.sh`. It only has read access: the separate `release` job, which alone can create a draft release, runs only when a version tag is pushed (never for a manual run, even one started on a tag). The verified DMG and `SHA256SUMS` are kept for 14 days as an **artifact** on the workflow run page so you can download and try exactly that build.
 

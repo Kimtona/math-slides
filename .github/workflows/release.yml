@@ -13,8 +13,6 @@ name: Release
 #   * Tag `vX.Y.Z` (or `vX.Y.Z-suffix`)   -> full tests (always), package, verify, DRAFT release (the real release path).
 #   * Manual "Run workflow" (workflow_dispatch) -> full tests of a branch; `package` also builds and verifies the DMG. DRY RUN: no release.
 #         gh workflow run release.yml --ref <branch> [-f package=true] [-f run_tests=false]
-#   * Push to a branch named `dry-run/...`  -> full tests and package, as a release does, without a release:
-#         git push origin <your-branch>:dry-run/<name>        (delete the branch afterwards)
 # Pushes to other branches run quick.yml instead.
 #
 # A DRY RUN never creates or modifies a tag or a GitHub Release: the `release` job below is the only place with write
@@ -27,7 +25,6 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+-*'
     branches:
       - main
-      - 'dry-run/**'
     paths: # not for tags. Skipped are only files that no test, build or package reads (docs/ai is read by all three)
       - '**'
       - '!README.md'
@@ -76,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Has this commit already passed the full tests?
         id: reuse
-        # Never asked for a tag or a dry run: those always run them.
+        # Never asked for a tag: a release always runs them.
         if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.reuse) }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -145,7 +142,7 @@ jobs:
     # Does not wait for the tests to PASS, only to FINISH: a failing test run keeps the workflow red and is stated in
     # the draft release notes.
     needs: [plan, full-tests]
-    # A push to main only runs the tests; packaging is for version tags and dry runs, and for a manual run that asks for it.
+    # A push to main only runs the tests; packaging is for version tags and for a manual run that asks for it.
     if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name != 'workflow_dispatch' || inputs.package || !inputs.run_tests) }}
     runs-on: macos-latest
     timeout-minutes: 45
