@@ -1,0 +1,45 @@
+name: Quick
+
+# Every push to a branch: what can be checked on Linux in a minute or two. It does not open the app, so it does NOT replace the full
+# tests: before a merge run "Release" by hand (docs/DEVELOPMENT.md, "CI").
+on:
+  push:
+    branches:
+      - '**'
+      - '!main'
+    paths: # the same list as in release.yml; scripts/ci.test.mjs checks that
+      - '**'
+      - '!README.md'
+      - '!CHANGELOG.md'
+      - '!CLAUDE.md'
+      - '!HANDOFF.md'
+      - '!docs/*'
+      - '!docs/readme/**'
+      - '!docs/demo/**'
+      - '!docs/examples/**'
+      - '!.github/ISSUE_TEMPLATE/**'
+
+permissions:
+  contents: read
+
+concurrency: # a newer push to the branch makes the older check pointless
+  group: quick-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    name: Quick checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/ci.test.mjs
+      - run: npm run typecheck
+      - run: npm run cli:typecheck
+      - run: npm run build
+      - run: node scripts/ci-tests.mjs quick

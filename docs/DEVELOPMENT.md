@@ -97,6 +97,21 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 
 **Shipping it (planned, not started).** `mslides` is to come with the app: whoever has MathSlides installed needs no Node.js, no Electron and no source code for it. See "Planned: `mslides` inside the app" in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). `dist-cli` could also become an npm package (`"private": true` keeps it from being published), but that needs Node.js and fetches Electron (about 300 MB).
 
+## CI
+
+| When | What runs |
+|---|---|
+| Push to a branch | [`quick.yml`](../.github/workflows/quick.yml) on Linux: both type checks, build, the rules of CI, the tests without Electron. It never opens the app |
+| Before a merge | the full tests, by hand: `gh workflow run release.yml --ref <branch>`. `-f package=true` also builds and verifies the DMG |
+| Push to `main` | the full tests; not repeated if exactly this commit has passed them (so a fast-forward merge of a tested branch is not tested again) |
+| Version tag | always the full tests and the package |
+| Only documents changed | nothing. Only the files listed under `paths` count as documents. `docs/ai/` does not: tests and `dist-cli` read it |
+
+- **The full tests** are `npm test` on three Macs. The `test` script in `package.json` stays the only list; `scripts/ci-tests.mjs` divides it, and the job **Full tests** fails unless every test ran exactly once, on this commit, and passed. A new test only has to be added to `npm test`. A test file that is missing there fails the run.
+- **Nothing is tried again automatically.** A failure is a failure: find the reason. Only a part that got no machine from GitHub (cancelled with 0 steps) may be started again with `gh run rerun <id> --failed`.
+- **What counts as passed before** (`scripts/ci-reuse.mjs`): the same SHA, this workflow and repository, the job "Full tests" green in a first attempt, not older than 7 days. Any doubt runs the tests. A commit on top, even of documents, is another SHA.
+- `npm test` on one computer works as before.
+
 ## Releases (maintainers)
 
 Pushing a version tag builds the DMG on GitHub Actions ([`release.yml`](../.github/workflows/release.yml)) and attaches it to a **draft** GitHub Release; nothing is published automatically.
@@ -110,10 +125,9 @@ Pushing a version tag builds the DMG on GitHub Actions ([`release.yml`](../.gith
 
 To run the same build and checks without creating a tag or a GitHub Release:
 
-- **Before `release.yml` is on `main`:** push your branch to a `dry-run/…` name, for example `git push origin my-branch:dry-run/my-check`, and delete it afterwards with `git push origin --delete dry-run/my-check`. (GitHub only offers a manual "Run workflow" button for workflows that exist on the default branch.)
-- **After it is on `main`:** open **Actions → Release → Run workflow**, choose a branch, and optionally untick **Run typecheck and the full test suite** for a quicker packaging check. The same thing from a terminal: `gh workflow run release.yml --ref <branch> -f run_tests=false`.
+Open **Actions → Release → Run workflow**, choose a branch, and tick **Also build and verify the DMG**, or untick **Run the full tests** for only the package. From a terminal: `gh workflow run release.yml --ref <branch> -f package=true`, or `-f run_tests=false`.
 
-A dry run uses the same `tests` and `package` jobs as a release, so it builds the same DMG and runs the same `scripts/verify-macos-release.sh`. It only has read access: the separate `release` job, which alone can create a draft release, runs only when a version tag is pushed (never for a manual run, even one started on a tag). The verified DMG and `SHA256SUMS` are kept for 14 days as an **artifact** on the workflow run page so you can download and try exactly that build.
+A dry run uses the same test and `package` jobs as a release, so it builds the same DMG and runs the same `scripts/verify-macos-release.sh`. It only has read access: the separate `release` job, which alone can create a draft release, runs only when a version tag is pushed (never for a manual run, even one started on a tag). The verified DMG and `SHA256SUMS` are kept for 14 days as an **artifact** on the workflow run page so you can download and try exactly that build.
 
 ## Project status
 

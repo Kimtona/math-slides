@@ -7,20 +7,17 @@ name: Release
 # bundle signature makes macOS say the app is "damaged"), so scripts/verify-macos-release.sh checks
 # it strictly before anything is uploaded.
 #
-# Four ways to run it:
-#   * Push to `main`                      -> typecheck and tests ONLY (so the latest main commit shows its CI status).
-#                                            Nothing is packaged, signed or released from a main push.
-#   * Tag `vX.Y.Z` (or `vX.Y.Z-suffix`)   -> tests, package, verify, DRAFT release (the real release path).
-#   * Manual "Run workflow" (workflow_dispatch) -> DRY RUN. GitHub only offers this once this file is on the
-#     default branch; `gh workflow run release.yml --ref <branch> -f run_tests=false` also works from then on.
-#   * Push to a branch named `dry-run/...`  -> DRY RUN that works BEFORE this file is on the default branch:
-#         git push origin <your-branch>:dry-run/<name>        (delete the branch afterwards)
+# Ways to run it (the full tests = typecheck of the app and of the command, and all of `npm test`, on three Macs):
+#   * Push to `main`                      -> full tests ONLY. Not repeated if exactly this commit has already passed them
+#                                            (scripts/ci-reuse.mjs), and not started if only documents changed that no test reads.
+#   * Tag `vX.Y.Z` (or `vX.Y.Z-suffix`)   -> full tests (always), package, verify, DRAFT release (the real release path).
+#   * Manual "Run workflow" (workflow_dispatch) -> full tests of a branch; `package` also builds and verifies the DMG. DRY RUN: no release.
+#         gh workflow run release.yml --ref <branch> [-f package=true] [-f run_tests=false]
+# Pushes to other branches run quick.yml instead.
 #
-# A DRY RUN runs exactly the same `tests` and `package` jobs as a release (same build, same checks, same
-# scripts/verify-macos-release.sh). It never creates or modifies a tag or a GitHub Release: the `release` job
-# below is the only place with write access and it only runs for a pushed version tag (never for a manual run, even
-# if that is started on a tag). The DMG and SHA256SUMS of a dry run are
-# kept as a workflow artifact (14 days) so the exact build can be downloaded and tried.
+# A DRY RUN never creates or modifies a tag or a GitHub Release: the `release` job below is the only place with write
+# access and it only runs for a pushed version tag (never for a manual run, even if that is started on a tag). The DMG
+# and SHA256SUMS of a dry run are kept as a workflow artifact (14 days) so the exact build can be downloaded and tried.
 on:
   push:
     tags:
@@ -28,13 +25,31 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+-*'
     branches:
       - main
-      - 'dry-run/**'
+    paths: # not for tags. Skipped are only files that no test, build or package reads (docs/ai is read by all three)
+      - '**'
+      - '!README.md'
+      - '!CHANGELOG.md'
+      - '!CLAUDE.md'
+      - '!HANDOFF.md'
+      - '!docs/*'
+      - '!docs/readme/**'
+      - '!docs/demo/**'
+      - '!docs/examples/**'
+      - '!.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
     inputs:
       run_tests:
-        description: 'Run typecheck and the full test suite first (as a release does)'
+        description: 'Run the full tests'
         type: boolean
         default: true
+      package:
+        description: 'Also build and verify the DMG (always, if the tests are off)'
+        type: boolean
+        default: false
+      reuse:
+        description: 'Do not repeat the tests if exactly this commit has passed them'
+        type: boolean
+        default: false
 
 permissions:
   contents: read # building and verifying need nothing more; the release job asks for write access itself
@@ -44,11 +59,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  tests:
-    # Always for a tag and for a branch dry run; a manual dry run can skip them.
+  plan:
+    name: Plan
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to look for an earlier run of this commit
+    outputs:
+      tests: ${{ steps.reuse.outputs.tests || 'run' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Has this commit already passed the full tests?
+        id: reuse
+        # Never asked for a tag: a release always runs them.
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.reuse) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-reuse.mjs
+
+  tests:
+    name: Tests ${{ matrix.shard }}/3
+    needs: plan
+    if: ${{ needs.plan.outputs.tests == 'run' }}
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # the other parts still say what else is broken
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -59,16 +99,51 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run typecheck
+      - name: Download Electron # otherwise the first test that opens a window waits for it
+        run: npx --no-install install-electron
 
-      - run: npm test
+      - if: ${{ matrix.shard == 1 }}
+        run: npm run typecheck
+
+      - if: ${{ matrix.shard == 1 }}
+        run: npm run cli:typecheck
+
+      - run: node scripts/ci-tests.mjs run ${{ matrix.shard }} 3 report-${{ matrix.shard }}.json
+
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.shard }}
+          path: report-${{ matrix.shard }}.json
+          overwrite: true
+          retention-days: 14
+
+  full-tests:
+    # The verdict: every test of `npm test` ran exactly once and passed. ci-reuse.mjs looks for this job by its name.
+    name: Full tests
+    needs: [plan, tests]
+    if: ${{ !cancelled() && needs.plan.outputs.tests == 'run' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true # a part without a report is reported below
+        with:
+          pattern: tests-*
+          path: reports
+      - run: node scripts/ci-tests.mjs verify 3 reports
+      - name: Every part succeeded (typecheck too)
+        if: ${{ !cancelled() }}
+        run: test "${{ needs.tests.result }}" = success
 
   package:
     # Does not wait for the tests to PASS, only to FINISH: a failing test run keeps the workflow red and is stated in
     # the draft release notes.
-    needs: tests
-    # A push to main only runs the tests; packaging is for version tags and dry runs.
-    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    needs: [plan, full-tests]
+    # A push to main only runs the tests; packaging is for version tags and for a manual run that asks for it.
+    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name != 'workflow_dispatch' || inputs.package || !inputs.run_tests) }}
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -143,7 +218,7 @@ jobs:
 
   release:
     # The ONLY job that can write to the repository, and it only exists for a version tag.
-    needs: [tests, package]
+    needs: [full-tests, package]
     if: ${{ !cancelled() && needs.package.result == 'success' && (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: macos-latest
     timeout-minutes: 20
@@ -152,7 +227,7 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
-      TEST_RESULT: ${{ needs.tests.result }}
+      TEST_RESULT: ${{ needs.full-tests.result }}
     steps:
       - name: Download the verified build
         uses: actions/download-artifact@v4
