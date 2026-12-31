@@ -1,7 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import path from 'node:path';
+import fileLock from './fileLock.cjs';
 import { MslidesError } from './errors.mjs';
+
+const { takeLock } = fileLock;
 
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 /** Short fingerprint of a slide as it is in the file: what `show` prints as "base". */
@@ -26,19 +29,12 @@ export function readDeck(file) {
 const real = (file) => { try { return fs.realpathSync(file); } catch { return path.join(fs.realpathSync(path.dirname(path.resolve(file))), path.basename(file)); } };
 export const sameFile = (a, b) => { try { return real(a) === real(b); } catch { return path.resolve(a) === path.resolve(b); } };
 const shaOf = (file) => { try { return sha(fs.readFileSync(file)); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
-/** Only one mslides at a time saves a file. A lock left by a process that is gone does not count. */
+/** Only one program at a time saves a file: another mslides, or the app that has it open (the rules are in electron/fileLock.cjs). */
 export function lock(target) {
-  const file = `${target}.lock`;
-  for (let i = 0; ; i++) {
-    try { fs.writeFileSync(file, String(process.pid), { flag: 'wx' }); return () => fs.rmSync(file, { force: true }); } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      const pid = Number(fs.readFileSync(file, 'utf8'));
-      if (i || (pid && alive(pid))) throw new MslidesError('locked', `another mslides is saving ${target}`, `Wait and try again. If none is running, delete ${file}.`);
-      fs.rmSync(file, { force: true });
-    }
-  }
+  const { release, busy } = takeLock(target);
+  if (!release) throw new MslidesError('locked', `another program is saving ${target}`, `Wait and try again. If no mslides and no MathSlides is running, delete ${busy}.`);
+  return release;
 }
 
 function backup(target, expected) {

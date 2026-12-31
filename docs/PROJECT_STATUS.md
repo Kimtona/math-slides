@@ -165,7 +165,7 @@ All in IndexedDB (idb-keyval), implemented in `src/store/persistence.ts`.
 - If a copy cannot be written completely (full disk), nothing is loaded or overwritten and the choice stays open. While the disk is full Chromium may not open the database at all; it is readable again as soon as there is space.
 - A missing or unreadable file is reported after 1 s, because programs may replace a file in steps. Saving then asks for a place; a deleted file is never created again silently.
 - What the app changes by itself (measured heights, a box widened for its equation) is not the user's work: such code runs in `byItself`. Without that, looking at a deck would cause questions.
-- Saves run one at a time and use the lock file of `mslides`.
+- Saves run one at a time. The app and `mslides` lock a file with the same module, `electron/fileLock.cjs` (`<file>.lock`, the rules are at its top; `tests/file-lock.mjs` tries every point at which another program can come in). Never write a second version of it: two that differed slightly let two programs save at once. Programs that do not know the lock are noticed by comparing the content right before the file is replaced; only a change in the instant between the two cannot be seen.
 - A file of the file dialog can be read after a restart only from the first click or key on.
 - The app has one window. A second MathSlides with the same file is treated like any other program.
 

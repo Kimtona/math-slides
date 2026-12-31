@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { createHash, randomBytes } = require('crypto');
 const { buildMenuTemplate } = require('./menu.cjs');
+const { takeLock } = require('./fileLock.cjs');
 
 // Run from source (npm run app, app:dev) the app keeps its own data: development never touches the presentation, settings or
 // recovery entries of the installed app, and both can be open at once. An explicit --user-data-dir (or a test's profile) wins.
@@ -91,18 +92,13 @@ ipcMain.handle('native-read', (_event, target) => {
   if (!p) return { ok: false, error: 'not an opened document' };
   try { return { ok: true, ...readFileState(p) }; } catch (e) { return failed(e); }
 });
-/** The same lock as `mslides` (cli/lib/files.mjs): the app and the command never replace a file at the same moment. */
+/** The same lock as `mslides`: the app and the command never replace a file at the same moment. A save of the other side takes a moment. */
 async function lockDocument(p) {
-  const file = `${p}.lock`, alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
   for (let i = 0; ; i++) {
-    try { fs.writeFileSync(file, String(process.pid), { flag: 'wx' }); return () => fs.rmSync(file, { force: true }); } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      let pid = 0;
-      try { pid = Number(fs.readFileSync(file, 'utf8')); } catch { continue; } // it has just gone
-      if (pid && !alive(pid)) { fs.rmSync(file, { force: true }); continue; }
-      if (i >= 40) throw new Error(`another program is saving this file (${path.basename(file)})`);
-      await new Promise((r) => { setTimeout(r, 50); });
-    }
+    const { release, busy } = takeLock(p);
+    if (release) return release;
+    if (i >= 40) throw new Error(`another program is saving this file (${path.basename(busy)})`);
+    await new Promise((r) => { setTimeout(r, 50); });
   }
 }
 /** <name>.backup-N.mslides beside the file, as `mslides` makes them. Never replaces anything. */

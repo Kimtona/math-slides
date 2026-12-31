@@ -194,5 +194,15 @@ await good(['apply', 'new.mslides', ops([
   const example = path.join(root, 'docs/ai/examples/gradient-descent/ops.json'), r = await good(['new', example, '--out', 'example.mslides']);
   assert.deepEqual([r.summary.errors, r.summary.warnings], [0, 0]);
 }
+// ---------- dist-cli runs on its own, without the source beside it ----------
+{
+  const place = makeTempDir('mathslides-cli-alone-'), alone = path.join(place, 'mslides'), deck = path.join(place, 'a.mslides'), list = path.join(place, 'ops.json');
+  fs.cpSync(path.join(root, 'dist-cli'), alone, { recursive: true }); fs.symlinkSync(path.join(root, 'node_modules'), path.join(alone, 'node_modules'));
+  assert.equal(fs.readFileSync(path.join(alone, 'lib/fileLock.cjs'), 'utf8'), fs.readFileSync(path.join(root, 'electron/fileLock.cjs'), 'utf8'), 'the lock of the app and of mslides is the same one');
+  fs.writeFileSync(list, JSON.stringify({ ops: [{ op: 'addSlide', layout: 'title', areas: { title: 'Alone' } }] }));
+  const run = (...args) => new Promise((resolve) => { const p = spawn(process.execPath, [path.join(alone, 'mslides.mjs'), ...args, '--json'], { cwd: place, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; }); p.on('close', () => { try { resolve(JSON.parse(out)); } catch { resolve({ ok: false, out }); } }); });
+  for (const args of [['new', list, '--out', deck], ['apply', deck, list, '--in-place']]) { const r = await run(...args); assert.ok(r.ok, JSON.stringify(r)); }
+  assert.equal(JSON.parse(fs.readFileSync(deck, 'utf8')).deck.slides.length, 2); assert.ok(!fs.existsSync(`${deck}.lock`));
+}
 untouched();
-console.log('PASS cli edit: new, apply, untouched slides, refusals, conflicts, findings, pictures, example');
+console.log('PASS cli edit: new, apply, untouched slides, refusals, conflicts, findings, pictures, example, on its own');
