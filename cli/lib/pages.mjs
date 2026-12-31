@@ -38,7 +38,7 @@ ${slides.map((s, i) => `<section id="s${i + 1}" data-id="${esc(s.id)}" aria-labe
 
 export function libraryPage({ site, decks, ui }) {
   const data = decks.map(({ slug, title, date, category, tags, event, slides }) => ({ slug, title, date, category, slides, ...(tags?.length ? { tags } : {}), ...(event ? { event } : {}) }));
-  const name = site.owner ? `${site.title} · ${site.owner}` : site.title;
+  const name = site.owner ? `${site.owner} — ${site.title}` : site.title;
   return `${head({ title: name, description: site.intro, styles: [`ui/${ui}/theme.css`, `ui/${ui}/library.css`], script: `ui/${ui}/library.js`, up: '', address: site.url })}
 <body><header class="wrap">${site.home ? `<a class="home" href="${esc(site.home)}">← ${esc(site.owner || 'Home')}</a>` : ''}<h1>${esc(site.title)}</h1>${site.intro ? `<p class="intro">${esc(site.intro)}</p>` : ''}</header>
 <div class="tools"><div class="wrap"><div class="tabs" id="tabs" role="group" aria-label="Category"></div><label class="find"><span class="sr">Search slides</span><input id="q" type="search" placeholder="Search inside all slides" autocomplete="off" spellcheck="false"><kbd>/</kbd></label><select class="sort" id="sort" aria-label="Sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="title">Title</option></select></div></div>
