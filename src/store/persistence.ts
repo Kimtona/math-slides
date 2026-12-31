@@ -5,9 +5,9 @@ import { newPresentation } from '../model/layout/slides';
 import { plainText } from '../editor/docUtils';
 import { useStore } from './store';
 import { layoutDeck } from './layout';
-import { canRead, diskOf, type Disk, type NativeFile } from './fileDisk';
+import { canRead, diskOf, hasPath, write, type Disk, type NativeFile } from './fileDisk';
 import { openedFrom, readKept, wasSaved } from './keptWork';
-import { apart, follow, followRestored, openedAgain, saveToFile, type Known } from './fileWatch';
+import { apart, follow, followRestored, lockedOut, nowKnownAs, openedAgain, sameAsHandle, saveToFile, type Known } from './fileWatch';
 
 // Autosave: the deck JSON and each image asset are stored separately in IndexedDB,
 // so typing doesn't re-serialize megabytes of image data.
@@ -70,26 +70,8 @@ export async function startSession() {
   }
 }
 
-/**
- * A .mslides file that the operating system asked us to open (Finder, "Open With", argv): there is no File System
- * Access handle for it, so this stand-in offers the same createWritable() interface; writing goes through the
- * Electron main process, which only accepts paths that were opened that way.
- */
-export function nativeFileHandle(path: string, name: string) {
-  return {
-    kind: 'native', name, nativePath: path,
-    async createWritable() {
-      const parts: string[] = [];
-      return {
-        write: async (data: Blob | string) => { parts.push(typeof data === 'string' ? data : await data.text()); },
-        close: async () => {
-          const r = await window.native?.writeFile?.(path, parts.join(''));
-          if (!r?.ok) throw new Error(r?.error ?? 'native write failed');
-        },
-      };
-    },
-  };
-}
+/** A .mslides file known by its path (opened by the OS or chosen in the dialogs of the app). Read and written through the main process: fileDisk.ts. */
+export const nativeFileHandle = (path: string, name: string) => ({ kind: 'native', name, nativePath: path });
 
 /** Remember which .mslides file the current presentation belongs to (a File System Access handle, or an OS path). */
 export async function rememberFile(handle: any, deckId: string | undefined, known?: Known) {
@@ -229,8 +211,10 @@ export const idle = () => !saving;
 
 async function saveNow(saveAs: boolean) {
   const st = useStore.getState();
-  const w = window as any;
-  if (st.fileHandle && !saveAs) {
+  const w = window as any, native = window.native?.chooseSave ? window.native : null;
+  // Without its path a file cannot be locked. Versions up to 1.5.0 knew files of the file dialog like that: the place is asked for once.
+  const pathless = !!native && !!st.fileHandle && !hasPath(st.fileHandle);
+  if (st.fileHandle && !saveAs && !pathless) {
     try {
       await ensureWritable(st.fileHandle);
       if (canRead(st.fileHandle)) { if (await saveToFile(st.fileHandle) === 'done') return; }
@@ -245,6 +229,7 @@ async function saveNow(saveAs: boolean) {
       console.warn('write to handle failed, asking for a file', e);
     }
   }
+  if (native) return saveByDialog(saveAs, pathless);
   const newId = saveAs ? uid() : undefined;
   const text = projectJson(newId), saved = useStore.getState().deck, blob = new Blob([text], { type: 'application/json' });
   if (w.showSaveFilePicker) {
@@ -254,14 +239,7 @@ async function saveNow(saveAs: boolean) {
       const ws = await h.createWritable();
       await ws.write(blob);
       await ws.close();
-      await wasSaved(saved, st.assets, h.name).catch((e) => console.warn('kept work', e));
-      const unedited = useStore.getState().deck === saved;
-      if (newId) adoptIdentity(newId);
-      useStore.setState({ fileHandle: h });
-      const disk = canRead(h) ? await diskOf(await h.getFile()).catch(() => null) : null;
-      await follow(h, disk, unedited ? useStore.getState().deck : saved);
-      await saveWorking();
-      flash('저장됨 — ' + h.name);
+      await belongsTo(h, canRead(h) ? await diskOf(await h.getFile()).catch(() => null) : null, saved, newId);
       return;
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
@@ -270,7 +248,47 @@ async function saveNow(saveAs: boolean) {
   await saveBlob(blob, safeName(st.deck.title) + '.mslides');
 }
 
+/** `saved` has just been written to a place that the user chose: from now on the presentation belongs to that file. */
+async function belongsTo(handle: any, version: Pick<Disk, 'sha' | 'stamp'> | null, saved: Deck, newId?: string) {
+  await wasSaved(saved, useStore.getState().assets, handle.name).catch((e) => console.warn('kept work', e));
+  const unedited = useStore.getState().deck === saved;
+  if (newId) adoptIdentity(newId);
+  useStore.setState({ fileHandle: handle });
+  await follow(handle, version, unedited ? useStore.getState().deck : saved);
+  await saveWorking();
+  flash('저장됨 — ' + handle.name);
+}
+
+/** The app: asks for a place and saves there under the same rules as into the open file (lock, and only the version that was seen is replaced). */
+async function saveByDialog(saveAs: boolean, pathless: boolean) {
+  const st = useStore.getState();
+  if (pathless && !saveAs) flash('이 파일을 안전하게 저장하려면 위치를 한 번 확인해야 합니다. 같은 파일을 골라 주세요', 6000);
+  choosing = true;
+  try {
+    const place = await window.native!.chooseSave!(pathless && !saveAs ? st.fileHandle.name : safeName(st.deck.title) + '.mslides', st.fileHandle?.nativePath);
+    if (!place) return;
+    if (place.error) { console.warn('cannot save there', place); flash('이 위치에는 저장할 수 없습니다. 다른 위치나 이름을 골라 주세요', 5000); return; }
+    const handle = nativeFileHandle(place.path, place.name);
+    // The file of this presentation, whatever way it was chosen: an ordinary save, with everything that protects it.
+    if (place.same) { await saveToFile(st.fileHandle); return; }
+    if (pathless && await sameAsHandle(st.fileHandle, place.name, place.sha)) { await nowKnownAs(handle); await saveToFile(handle); return; }
+    const newId = saveAs ? uid() : undefined, saved = useStore.getState().deck;
+    const r = await write(handle, projectJson(newId), place.sha ?? null);
+    if (r.state === 'written') await belongsTo(handle, r, saved, newId);
+    else if (r.state === 'locked') lockedOut(place.name, r.lock, saveAs);
+    else {
+      console.warn('the file cannot be saved', r);
+      flash(r.state === 'changed' ? '그사이 다른 프로그램이 그 파일을 바꿔 저장하지 않았습니다. 다시 저장해 주세요' : '그 위치에 저장하지 못했습니다. 디스크 공간과 권한을 확인하거나 다른 위치를 골라 주세요', 6000);
+    }
+  } finally { choosing = false; }
+}
+
 export async function openProject() {
+  if (window.native?.chooseOpen) {
+    const file = await window.native.chooseOpen();
+    if (file) await openNativeFile(file);
+    return;
+  }
   const w = window as any;
   let file: File | null = null;
   let handle: any = null;

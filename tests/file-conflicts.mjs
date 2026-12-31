@@ -37,19 +37,29 @@ const command = async (file, ...args) => { try { return (await promisify(execFil
 
 /** One MathSlides with a profile of its own. Several of them are what several windows would be: the app itself has only one. */
 async function app(name, profile = path.join(top, `profile-${name}`)) {
+  const answer = path.join(top, `${name}.answer`), asked = path.join(top, `${name}.asked`);
   const wrapper = path.join(top, `${name}.cjs`), order = path.join(top, `${name}.open`);
-  fs.writeFileSync(wrapper, `const { app } = require('electron'), fs = require('fs'); app.setPath('userData', ${JSON.stringify(profile)});
+  fs.writeFileSync(wrapper, `const { app, dialog } = require('electron'), fs = require('fs'); app.setPath('userData', ${JSON.stringify(profile)});
+    // The dialogs of the system cannot be operated here: this is what the user chooses in them, and what they were asked with.
+    const choose = (kind) => (_win, options) => { fs.appendFileSync(${JSON.stringify(asked)}, JSON.stringify({ kind, name: options.defaultPath }) + '\\n'); const p = JSON.parse(fs.readFileSync(${JSON.stringify(answer)}, 'utf8')); return Promise.resolve(p ? { canceled: false, filePath: p, filePaths: [p] } : { canceled: true, filePath: '', filePaths: [] }); };
+    dialog.showSaveDialog = choose('save'); dialog.showOpenDialog = choose('open');
     setInterval(() => { try { const p = fs.readFileSync(${JSON.stringify(order)}, 'utf8'); fs.rmSync(${JSON.stringify(order)}); app.emit('open-file', { preventDefault() {} }, p); } catch {} }, 60); require(${JSON.stringify(path.join(root, 'electron/main.cjs'))});`);
   let child, socket, id = 0;
   const pending = new Map(), errors = [];
   const send = (method, params = {}) => new Promise((resolve, reject) => { const key = ++id; pending.set(key, { resolve, reject }); socket.send(JSON.stringify({ id: key, method, params })); });
   const js = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const self = {
-    js, send, errors,
+    js, send, errors, dialogs: false, // true: the dialogs of the installed app, answered with `choose`; false: those of the browser
+    choose(p) { fs.rmSync(asked, { force: true }); fs.writeFileSync(answer, JSON.stringify(p)); },
+    asked: () => (fs.existsSync(asked) ? fs.readFileSync(asked, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []),
+    saveAs: async () => { await js('void persist.saveProject(true)'); await pause(60); await until(() => js('persist.idle()'), 'the save ends'); },
+    does: (act) => js(`document.querySelector('.file-notice [data-act="${act}"]').click()`),
     async start(...files) { try { return await self.launch(...files); } catch (e) { const seen = await self.state(); await tidy('an app that did not start', () => self.quit()); throw new Error(`${e.message}: ${seen}`, { cause: e }); } },
     async launch(...files) {
-      const port = await freePort();
-      child = spawn(require('electron'), [wrapper, ...files, `--remote-debugging-port=${port}`], { cwd: root, env: testElectronEnv({ ELECTRON_DEV_URL: url }), stdio: 'ignore' });
+      // The app picks its port itself. One that was free a moment ago may be taken by another test by now, and then the app runs but cannot be reached.
+      child = spawn(require('electron'), [wrapper, ...files, `--remote-debugging-port=0`], { cwd: root, env: testElectronEnv({ ELECTRON_DEV_URL: url, ...(self.dialogs ? { MATHSLIDES_TEST_DIALOGS: '1' } : {}) }), stdio: ['ignore', 'ignore', 'pipe'] });
+      const started = child; let log = ''; child.stderr.on('data', (d) => { log = (log + d).slice(-20000); });
+      const port = await until(() => { if (started.exitCode !== null) throw new Error(`the app has ended: ${log.slice(-500)}`); return /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(log)?.[1]; }, 'the port of the app');
       const target = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'), 'window');
       socket = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => { socket.addEventListener('open', r, { once: true }); });
       socket.addEventListener('message', (e) => { const d = JSON.parse(e.data), p = pending.get(d.id); if (p) { pending.delete(d.id); if (d.error) p.reject(Error(d.error.message)); else p.resolve(d.result); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description ?? 'error'); });
@@ -430,6 +440,97 @@ part('a file on the disk from the dialog', async () => {
     await a.press('load'); await until(async () => (await a.notes())[1] === 'AI 2', 'loaded'); fs.renameSync(file, `${file}.away`); await until(async () => /삭제되었거나/.test(await a.notice()), 'missing'); assert.deepEqual(a.errors, []);
     return `after a restart reading is "${allowed}" until the first click`;
   } finally { await tidy('the app', () => a.quit()); }
+});
+
+/** Another program that is saving right now: it holds the lock until it is told to stop. */
+async function saving(file) {
+  const p = spawn(process.execPath, ['-e', `const { takeLock } = require(${JSON.stringify(path.join(root, 'electron/fileLock.cjs'))}); const l = takeLock(${JSON.stringify(file)}); if (!l.release) process.exit(1); process.stdout.write('held'); process.stdin.once('data', () => { l.release(); process.exit(0); });`], { stdio: ['pipe', 'pipe', 'inherit'] });
+  await new Promise((resolve, reject) => { p.stdout.once('data', resolve); p.once('exit', () => reject(new Error('no lock'))); });
+  return { stop: (signal) => new Promise((resolve) => { p.once('exit', resolve); if (signal) p.kill(signal); else p.stdin.end('x'); }) };
+}
+const named = (a, file) => until(async () => (await a.js('store.getState().fileHandle?.nativePath')) === file, `belongs to ${file}`);
+
+part('another program is saving', async () => {
+  const file = fresh(), a = await app('locked'); a.dialogs = true; await a.start(file); let other = null;
+  try {
+    await until(async () => (await a.title()) === 'Shared talk', 'opened'); await a.toasts(); a.choose(null);
+    const was = sha(file), said = () => a.js(`document.querySelector('.file-notice')?.textContent ?? ''`);
+    other = await saving(file); await a.note(1, 'my work'); await a.save();
+    assert.match(await a.notice(), /아직 저장하지 못했습니다.*다른 프로그램이 talk-\d+\.mslides을\(를\) 저장하고 있습니다.*작업은 그대로/s); assert.ok(!(await said()).includes('.lock'), 'the first time it will pass by itself');
+    assert.equal(sha(file), was); assert.deepEqual(a.asked(), [], 'no place is asked for'); assert.equal((await a.notes())[1], 'my work'); assert.deepEqual(await a.toasts(), [], 'and nothing says that it was saved');
+    await a.does('again'); await until(async () => (await said()).includes(`${path.basename(file)}.lock`), 'the second time it says how to get out of it'); assert.equal(sha(file), was);
+    fs.utimesSync(file, new Date(), new Date()); await a.look(); assert.match(await a.notice(), /아직 저장하지 못했습니다/, 'the notice stays as long as it is true');
+    // elsewhere: the original is left alone; a cancelled dialog changes nothing
+    await a.does('elsewhere'); await until(() => a.asked().length === 1, 'asked'); await until(() => a.js('persist.idle()'), 'cancelled'); assert.match(await a.notice(), /아직 저장하지 못했습니다/); assert.equal(await a.js('store.getState().fileHandle.nativePath'), file);
+    await other.stop(); other = null; await a.does('again'); await until(async () => !(await a.notice()), 'saved'); assert.equal(onDisk(file).slides[1].notes, 'my work');
+    // the same during the choice between two versions
+    await ai(file, 'AI'); await a.note(2, 'mine'); await a.save(); assert.ok(await a.choice()); const theirs = sha(file); other = await saving(file); await a.toasts(); await a.press('overwrite'); await until(async () => (await a.toasts()).some((t) => t.includes('저장하고 있습니다')), 'said so', 6000);
+    assert.equal(sha(file), theirs); assert.equal(await a.choice(), 'save-as load overwrite cancel', 'the choice stays open'); await other.stop(); other = null; await a.press('overwrite'); await until(async () => !(await a.choice()), 'overwritten'); assert.equal(onDisk(file).slides[2].notes, 'mine'); assert.equal(sha(file.replace('.mslides', '.backup-1.mslides')), theirs);
+    // a program that was killed while saving is in nobody's way
+    other = await saving(file); await other.stop('SIGKILL'); other = null; assert.ok(fs.existsSync(`${file}.lock`)); await a.note(3, 'after a crash'); await a.save(); assert.equal(await a.notice(), null); assert.equal(onDisk(file).slides[3].notes, 'after a crash');
+    // to another place while the file is locked, and the work is there after a restart
+    other = await saving(file); await a.note(0, 'elsewhere'); await a.save(); const copy = path.join(path.dirname(file), 'copy.mslides'); a.choose(copy); await a.does('elsewhere'); await named(a, copy); assert.equal(await a.notice(), null); assert.equal(onDisk(copy).slides[0].notes, 'elsewhere'); assert.notEqual(onDisk(file).slides[0].notes, 'elsewhere'); assert.notEqual(onDisk(copy).id, onDisk(file).id);
+    await other.stop(); other = await saving(copy); await a.note(0, 'not saved yet'); await a.save(); assert.ok(await a.notice()); await a.settled(); await a.quit(); await a.start(); assert.equal((await a.notes())[0], 'not saved yet'); await other.stop(); other = null; await a.save(); assert.equal(onDisk(copy).slides[0].notes, 'not saved yet');
+    assert.deepEqual(beside(file), ['copy.mslides', path.basename(file).replace('.mslides', '.backup-1.mslides'), path.basename(file)].sort()); assert.deepEqual(a.errors, []);
+  } finally { await other?.stop(); await tidy('the app', () => a.quit()); }
+});
+
+part('no way around the lock', async () => {
+  const file = fresh(), dir = path.dirname(file), a = await app('around'); a.dialogs = true; await a.start(file); let other = null;
+  try {
+    await until(async () => (await a.title()) === 'Shared talk', 'opened'); const id = await a.js('store.getState().deck.id');
+    // the same file, chosen again in the save dialog: by its name, through a link, in capitals
+    const link = path.join(dir, 'link.mslides'), capitals = path.join(dir, path.basename(file).toUpperCase()); fs.symlinkSync(file, link);
+    const ways = [file, link, ...(fs.existsSync(capitals) ? [capitals] : [])]; let n = 0;
+    for (const way of ways) {
+      a.choose(way); const was = sha(file); other = await saving(fs.realpathSync(file)); await a.note(1, `mine ${++n}`); await a.saveAs();
+      assert.match(await a.notice() ?? '', /아직 저장하지 못했습니다/, `locked: ${way}`); assert.equal(sha(file), was, 'not even emptied'); await other.stop(); other = null;
+      const r = await ai(file, `AI ${n}`, 2); assert.ok(r.ok, JSON.stringify(r)); await a.saveAs(); assert.equal(await a.choice(), 'save-as load overwrite cancel', `changed outside: ${way}`); assert.equal(onDisk(file).slides[2].notes, `AI ${n}`);
+      await a.press('overwrite'); await until(async () => !(await a.choice()), 'overwritten'); await a.note(1, `mine ${n}, saved`); await a.saveAs(); assert.equal(onDisk(file).slides[1].notes, `mine ${n}, saved`); assert.equal(await a.js('store.getState().fileHandle.nativePath'), file); assert.equal(await a.js('store.getState().deck.id'), id, 'the same file is the same presentation'); assert.ok(fs.lstatSync(link).isSymbolicLink());
+    }
+    // another presentation that is there: replaced after the user agreed, but not while it is being saved
+    const second = path.join(dir, 'second.mslides'); fs.copyFileSync(made, second); a.choose(second); other = await saving(second); let was = sha(second); await a.saveAs(); assert.match(await a.notice(), /second\.mslides/); assert.equal(sha(second), was); assert.equal(await a.js('store.getState().fileHandle.nativePath'), file, 'still the old file');
+    await other.stop(); other = null; await a.does('again'); await named(a, second); assert.equal(onDisk(second).slides[1].notes, `mine ${n}, saved`); assert.equal(await a.notice(), null);
+    // what changes between the dialog and the save is not replaced, and a save has to say what it replaces
+    const third = path.join(dir, 'third.mslides'); fs.copyFileSync(made, third); a.choose(third);
+    const chosen = JSON.parse(await a.js(`native.chooseSave('x.mslides').then(JSON.stringify)`)); assert.equal(chosen.sha, sha(third)); assert.equal(chosen.same, false); fs.appendFileSync(third, '\n'); was = sha(third);
+    const write = async (p, options) => JSON.parse(await a.js(`native.writeFile(${JSON.stringify(p)}, 'x', ${options}).then(JSON.stringify)`));
+    assert.equal((await write(third, JSON.stringify({ expected: chosen.sha }))).changed, true); for (const o of ['undefined', '{}', '{ expected: 1 }']) assert.equal((await write(third, o)).ok, false, o); assert.equal((await write(third, '{ expected: null }')).changed, true); assert.equal(sha(third), was);
+    const fourth = path.join(dir, 'fourth.mslides'); assert.equal((await write(fourth, '{ expected: null }')).ok, false, 'a place nobody chose'); assert.ok(!fs.existsSync(fourth));
+    a.choose(path.join(dir, 'third')); await a.toasts(); await a.saveAs(); assert.equal(sha(third), was, 'a name without its ending does not replace a file either'); assert.ok((await a.toasts()).some((t) => t.includes('다른 위치나 이름')));
+    a.choose(path.join(dir, 'fifth')); await a.saveAs(); await named(a, path.join(dir, 'fifth.mslides')); assert.equal((fs.statSync(path.join(dir, 'fifth.mslides')).mode & 0o777).toString(8), (0o666 & ~process.umask()).toString(8));
+    // a folder that cannot be written: nothing happens, the presentation stays where it was
+    const no = path.join(dir, 'no'); fs.mkdirSync(no, { mode: 0o555 }); a.choose(path.join(no, 'x.mslides')); await a.toasts(); await a.saveAs(); assert.ok((await a.toasts()).some((t) => t.includes('저장하지 못했습니다'))); assert.equal(await a.js('store.getState().fileHandle.name'), 'fifth.mslides');
+    // a new presentation: first save, then opened again with the dialog
+    await a.js(`(async () => { const { deck } = JSON.parse(${JSON.stringify(fs.readFileSync(made, 'utf8'))}); await persist.openFromText(JSON.stringify({ format: 'mathslides', version: 1, deck: { ...deck, id: 'new-one' }, assets: {} }), null); })()`); const first = path.join(dir, 'first.mslides'); a.choose(first); await a.save(); await named(a, first); assert.equal(onDisk(first).id, 'new-one', 'Save keeps the identity');
+    a.choose(file); await a.js('persist.openProject()'); await named(a, file); assert.deepEqual(a.asked().map((q) => q.kind), ['open']); await a.note(1, 'opened by the dialog'); await a.settled(); await a.quit(); await a.start(); await named(a, file); await a.save(); assert.equal(onDisk(file).slides[1].notes, 'opened by the dialog', 'also after a restart, without a click'); await ai(file, 'AI', 2); await a.look(); assert.match(await a.notice(), /수정했습니다/);
+    assert.deepEqual(beside(file).filter((f) => /lock|tmp/.test(f)), []); assert.deepEqual(a.errors, []); return `${ways.length} ways to the same file`;
+  } finally { await other?.stop(); await tidy('the app', () => a.quit()); }
+});
+
+part('a file that 1.5.0 knew without its path', async () => {
+  const profile = path.join(top, 'profile-older'), drop = async (a, file) => {
+    await a.js(`window.dropped = null; window.addEventListener('drop', (e) => { e.preventDefault(); e.stopImmediatePropagation(); window.dropped = e.dataTransfer.items[0].getAsFileSystemHandle(); }, { capture: true, once: true }); 0`);
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await a.send('Input.dispatchDragEvent', { type, x: 500, y: 400, data: { items: [], files: [file], dragOperationsMask: 1 } });
+    await until(() => a.js('!!window.dropped'), 'dropped'); await a.js(`dropped.then((h) => { window.showOpenFilePicker = async () => [h]; return persist.openProject(); })`);
+  };
+  const a = await app('older', profile); let other = null;
+  try {
+    for (const how of ['save', 'outside', 'locked', 'other', 'open']) {
+      const file = fresh(), dir = path.dirname(file); a.dialogs = false; await a.start(); await drop(a, file); await a.note(1, `mine ${how}`); await a.settled(); await a.quit();
+      a.dialogs = true; await a.start(); assert.equal(await a.js('store.getState().fileHandle.nativePath ?? null'), null, 'known without a path'); assert.equal((await a.notes())[1], `mine ${how}`); await a.toasts();
+      if (how === 'open') { a.choose(file); await a.js('persist.openProject()'); await named(a, file); assert.equal((await a.notes())[1], 'mine open', 'the unsaved work stays'); assert.ok((await a.toasts()).some((t) => t.includes('이미 열려 있는'))); await a.save(); assert.equal(onDisk(file).slides[1].notes, 'mine open'); await a.quit(); continue; }
+      if (how === 'outside') await ai(file, 'AI', 2);
+      if (how === 'locked') other = await saving(file);
+      if (how === 'other') { const place = path.join(dir, 'place.mslides'); a.choose(null); await a.save(); assert.equal(onDisk(file).slides[1].notes, ''); a.choose(place); await a.save(); await named(a, place); assert.equal(onDisk(place).slides[1].notes, 'mine other'); assert.equal(onDisk(file).slides[1].notes, ''); await a.quit(); continue; }
+      a.choose(file); await a.save(); assert.deepEqual(a.asked(), [{ kind: 'save', name: path.basename(file) }], 'asked once'); assert.ok((await a.toasts()).some((t) => t.includes('위치를 한 번 확인')));
+      if (how === 'outside') { assert.equal(await a.choice(), 'save-as load overwrite cancel'); assert.equal(onDisk(file).slides[2].notes, 'AI'); await a.press('load'); await until(async () => (await a.notes())[2] === 'AI', 'loaded'); }
+      if (how === 'locked') { assert.match(await a.notice(), /아직 저장하지 못했습니다/); await other.stop(); other = null; await a.does('again'); await until(async () => !(await a.notice()), 'saved'); }
+      if (how !== 'outside') assert.equal(onDisk(file).slides[1].notes, `mine ${how}`);
+      await named(a, file); a.choose(null); await a.note(1, 'later'); await a.save(); assert.equal(onDisk(file).slides[1].notes, 'later'); assert.deepEqual(a.asked(), [], 'never again'); await a.quit();
+    }
+    assert.deepEqual(a.errors, []);
+  } finally { await other?.stop(); await tidy('the app', () => a.quit()); }
 });
 
 try {

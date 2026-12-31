@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../store/store';
-import { canOverwrite, loadFile, overwriteFile, postpone, resolveNotice, saveMineElsewhere, useFileState, type Conflict } from '../store/fileWatch';
+import { saveProject } from '../store/persistence';
+import { canOverwrite, loadFile, overwriteFile, postpone, resolveNotice, saveMineElsewhere, useFileState, type Conflict, type Locked } from '../store/fileWatch';
 
 const NOTICE = {
   changed: '다른 프로그램이 이 파일을 수정했습니다',
@@ -10,14 +11,30 @@ const NOTICE = {
 
 /** What another program did to the .mslides file. Never seen in ordinary work. */
 export function FileConflict() {
-  const { notice, conflict } = useFileState();
+  const { notice, conflict, locked } = useFileState();
   if (conflict) return <Choice conflict={conflict} />;
   if (!notice) return null;
+  if (notice === 'locked') return locked ? <NotSaved locked={locked} /> : null;
   return (
     <div className="file-notice" role="status">
       <span>{NOTICE[notice]}</span>
       {notice === 'changed' && <button type="button" className="primary" onClick={() => void resolveNotice()}>불러오기</button>}
       <button type="button" aria-label="알림 닫기" onClick={() => useFileState.setState({ notice: null })}>{notice === 'changed' ? '나중에' : '닫기'}</button>
+    </div>
+  );
+}
+
+/** Another program is saving the file right now, or one that crashed has left its lock behind. */
+function NotSaved({ locked: { name, lock, times, saveAs } }: { locked: Locked }) {
+  return (
+    <div className="file-notice locked" role="alert">
+      <span>
+        <b>아직 저장하지 못했습니다.</b> 다른 프로그램이 {name}을(를) 저장하고 있습니다. 작업은 그대로 있습니다.
+        {times > 1 && <small>계속되면 다른 MathSlides와 mslides를 모두 끝내고, 발표 파일 옆의 {lock} 파일을 지운 뒤 다시 저장해 주세요.</small>}
+      </span>
+      <button type="button" className="primary" data-act="again" onClick={() => void saveProject(saveAs)}>다시 저장</button>
+      <button type="button" data-act="elsewhere" onClick={() => void saveProject(true)}>다른 이름으로 저장…</button>
+      <button type="button" aria-label="알림 닫기" onClick={() => useFileState.setState({ notice: null })}>닫기</button>
     </div>
   );
 }

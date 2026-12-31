@@ -8,11 +8,13 @@ import type { Deck } from '../model/types';
 export interface Stamp { mtime: number; size: number }
 /** A .mslides file handed over by the main process. */
 export interface NativeFile { path?: string; name?: string; text?: string; sha?: string; stamp?: Stamp; error?: string }
+/** What the user chose in the save dialog of the app. `sha`: the version that is there and may be replaced, null = no file yet. */
+export interface SavePlace { path: string; name: string; sha?: string | null; stamp?: Stamp; same?: boolean; error?: string }
 export interface Disk { text: string; sha: string; stamp: Stamp }
 type Lost = { state: 'missing' } | { state: 'unknown'; error: string };
 export type Look = { state: 'there'; stamp: Stamp } | Lost;
 export type Read = ({ state: 'there' } & Disk) | Lost;
-export type Written = { state: 'written'; sha: string; stamp: Stamp; backup?: string } | { state: 'changed' } | Lost;
+export type Written = { state: 'written'; sha: string; stamp: Stamp; backup?: string } | { state: 'changed' } | { state: 'locked'; lock: string } | Lost;
 
 export const sameStamp = (a: Stamp | undefined, b: Stamp | undefined) => !!a && !!b && a.mtime === b.mtime && a.size === b.size;
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -49,12 +51,12 @@ export async function read(h: any): Promise<Read> {
   } catch (e) { return lost(e); }
 }
 
-/** Replaces the version `expected` of the file and no other. `backup`: keep that version beside it (only with a path). */
-export async function write(h: any, text: string, expected: string, backup = false): Promise<Written> {
+/** Replaces the version `expected` of the file and no other (null: makes the file, only with a path). `backup`: keep that version beside it (only with a path). */
+export async function write(h: any, text: string, expected: string | null, backup = false): Promise<Written> {
   try {
     if (h.nativePath) {
       const r = await window.native!.writeFile!(h.nativePath, text, { expected, backup });
-      return r.ok ? { state: 'written', sha: r.sha!, stamp: r.stamp!, backup: r.backup } : r.changed ? { state: 'changed' } : lostNative(r);
+      return r.ok ? { state: 'written', sha: r.sha!, stamp: r.stamp!, backup: r.backup } : r.changed ? { state: 'changed' } : r.locked ? { state: 'locked', lock: r.locked } : lostNative(r);
     }
     const now = await read(h);
     if (now.state !== 'there') return now;

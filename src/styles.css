@@ -487,6 +487,8 @@ kbd { font-family: var(--ui-font); font-size: 11px; background: #f1f3f5; border:
 /* ---------- the .mslides file was changed by another program ---------- */
 .file-notice { position: fixed; z-index: 140; left: 50%; top: 100px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 14px; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 6px 20px rgba(0,0,0,.14); font-size: 13px; white-space: nowrap; }
 .file-notice span { margin-right: 6px; }
+.file-notice.locked span { max-width: 460px; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.5; }
+.file-notice small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .file-notice button { padding: 5px 11px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .file-notice button:hover { background: var(--bg); }
 .file-notice button.primary { background: var(--accent); color: #fff; }

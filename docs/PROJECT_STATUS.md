@@ -166,19 +166,22 @@ All in IndexedDB (idb-keyval), implemented in `src/store/persistence.ts`.
 - A missing or unreadable file is reported after 1 s, because programs may replace a file in steps. Saving then asks for a place; a deleted file is never created again silently.
 - What the app changes by itself (measured heights, a box widened for its equation) is not the user's work: such code runs in `byItself`. Without that, looking at a deck would cause questions.
 - Saves run one at a time. The app and `mslides` lock a file with the same module, `electron/fileLock.cjs` (`<file>.lock`, the rules are at its top; `tests/file-lock.mjs` tries every point at which another program can come in). Never write a second version of it: two that differed slightly let two programs save at once. Programs that do not know the lock are noticed by comparing the content right before the file is replaced; only a change in the instant between the two cannot be seen.
-- A file of the file dialog can be read after a restart only from the first click or key on.
-- Files of the file dialog have no lock (the page does not know their folder); there the content is compared right before the save.
 - The app has one window. A second MathSlides with the same file is treated like any other program.
 
 **Verified** (2027-01-01, commit `3f569c4`): all 53 tests and the DMG in CI at the first attempt. The lock: 708 orders in which another program can come in, 30 processes of which 24 are killed, 2,125 saves of six programs, none lost. The app against three programs with the saving code of `mslides`: 41 conflicts, one kept copy each, no save lost. `tests/file-conflicts.mjs` eight times in a row on a CI machine. An exFAT disk, which has no links, was tried by hand.
+
+**One way to save.** In the app, 열기…, the first 저장 and 다른 이름으로 저장 use dialogs of the main process (`native-choose-open`, `native-choose-save`), which give the path and write nothing. Every `.mslides` is then written by `native-write`: lock, comparison, replacement as a whole. The caller has to say which version it replaces (`expected`: a sha, or null for a new file), otherwise it is refused. The dialogs of Chromium are used only in a browser: they hide the path, so nothing can be locked, and their save dialog empties the chosen file at once.
+- Choosing the open file in the save dialog (also through a link or in other upper and lower case) is an ordinary save with the conflict window, not a new presentation.
+- Another file that is there is replaced after the dialog has asked, but only the version that was there at that moment.
+- Versions up to 1.5.0 remember files of 열기… without a path. Such a file asks for its place once, at the first save; what is known about its version is kept. The association that is stored now (a path) is one that 1.5.0 understands too.
 
 **What it cannot do.**
 - A program that does not know the lock and replaces the file between the last reading of the file and its replacement (milliseconds, longer for a very large file) is overwritten without notice. macOS offers Node no "replace only if unchanged".
 - The lock is for programs on one computer. Two computers with one file in a synchronised or network folder do not see each other's processes; there only the comparison of the content protects.
 - A lock is recognised as left behind when its process is gone. If macOS has given the number to another program meanwhile (after a restart, say), saving is refused although nobody saves. Nothing is lost; see below. On disks without links (exFAT) the same holds for a lock without a number.
 
-**When saving is refused because of a lock.** `mslides` answers `locked` and names the lock file. The app waits two seconds and then **only asks for a place to save, without saying why** (the reason is in the console; to be improved, needs approval because it changes what the user sees). A save normally takes less than a second, and a lock left by a crash is normally removed by the next save.
-1. If the app asks for a place although the file is still there, cancel and save again after a few seconds. The work stays in the app and in the autosave. Or save under another name. Do not choose the same file in that dialog: this way of writing knows neither the lock nor the conflict question.
+**When saving is refused because of a lock.** `mslides` answers `locked` and names the lock file. The app waits two seconds and then says 아직 저장하지 못했습니다, with 다시 저장 and 다른 이름으로 저장…; nothing is written and the work stays. From the second time on it names the lock file. A save normally takes less than a second, and a lock left by a crash is normally removed by the next save.
+1. Save again after a few seconds, or save under another name.
 2. Quit every other MathSlides and `mslides` that may use the file.
 3. If it is still refused, look beside the presentation for `<name>.mslides.lock` (or `….lock.lock`) and delete it. **Never delete it while another program may be saving, and never delete the `.mslides` itself.**
 4. After a crash, `<name>.mslides.lock.<number>-<letters>` and `<name>.mslides.<number>-<letters>.tmp` may be left. They are of no use to anyone and can be deleted when no program is saving.

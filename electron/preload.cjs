@@ -6,8 +6,13 @@ contextBridge.exposeInMainWorld('native', {
   // .mslides files opened through the OS. openReady() resolves with the requests queued before the renderer was ready.
   openReady: () => ipcRenderer.invoke('native-open-ready'),
   onOpenFile: (cb) => ipcRenderer.on('open-file', (_event, file) => cb(file)),
-  // Only paths that were opened through the OS are writable.
-  // `options.expected` = the version (sha) it may replace, `options.backup` = keep that version beside it.
+  // The dialogs for .mslides files. They answer with the path, so that every save goes through writeFile, its lock and its comparison.
+  ...(process.argv.includes('--without-file-dialogs') ? {} : {
+    chooseOpen: () => ipcRenderer.invoke('native-choose-open'),
+    chooseSave: (suggestedName, current) => ipcRenderer.invoke('native-choose-save', suggestedName, current),
+  }),
+  // Only paths that were opened through the OS or chosen in these dialogs are writable.
+  // `options.expected` = the version (sha) it may replace, null = none; `options.backup` = keep that version beside it.
   writeFile: (target, text, options) => ipcRenderer.invoke('native-write', target, text, options),
   statFile: (target) => ipcRenderer.invoke('native-stat', target),
   readFile: (target) => ipcRenderer.invoke('native-read', target),

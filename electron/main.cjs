@@ -12,7 +12,8 @@ if (!app.isPackaged && app.getPath('userData') === path.join(app.getPath('appDat
 
 // ---------- opening .mslides files from the OS (Finder double-click, "Open With", argv) ----------
 // Requests are validated here (only *.mslides files), queued until the renderer is ready, and handed to
-// the renderer as {path, name, text}. The renderer can only write back to paths that arrived this way.
+// the renderer as {path, name, text}. The renderer can only write back to paths that arrived this way, or that the user chose in the
+// dialogs below. The page never uses the file dialogs of Chromium for .mslides: they do not tell the path, so nothing could be locked.
 const MSLIDES = /\.mslides$/i;
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
 let mainWin = null;
@@ -58,6 +59,8 @@ function safeDocument(p) {
 // Automated GUI tests only (tests/electron-env.mjs sets this): the window is created hidden, never raised or focused,
 // and (macOS) the app stays out of the Dock. Unset in every normal, development and packaged launch.
 const TEST_HIDDEN = process.env.MATHSLIDES_TEST_HIDDEN === '1';
+// A hidden window cannot show a dialog. Tests either replace `dialog` and set this, or the page works as in a browser and they replace its dialogs.
+const TEST_DIALOGS = process.env.MATHSLIDES_TEST_DIALOGS === '1';
 function focusWindow() {
   if (TEST_HIDDEN) return;
   if (!mainWin || mainWin.isDestroyed()) return;
@@ -82,6 +85,30 @@ ipcMain.handle('native-open-ready', () => {
 // Everything below touches only documents that were opened through the OS (current file association of such documents).
 const openedDocument = (target) => { const p = documentPath(target); return p && allowedSet().has(p) ? p : null; };
 const failed = (e) => (e && e.code === 'ENOENT' ? { ok: false, missing: true, error: 'the file is not there' } : { ok: false, error: String((e && e.message) || e) });
+/** The real name on the disk: links, and on most Macs also other upper and lower case, lead to the same file. */
+const realName = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
+const DIALOG_FILTER = [{ name: 'MathSlides', extensions: ['mslides'] }];
+ipcMain.handle('native-choose-open', async (event) => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openFile'], filters: DIALOG_FILTER });
+  const p = canceled ? null : filePaths[0];
+  if (!p) return null;
+  return documentPath(p) ? safeDocument(documentPath(p)) : { error: 'not a .mslides file', name: path.basename(p) };
+});
+/**
+ * Asks for a place and writes nothing. `current` = the file of the presentation, if it has one: the dialog starts there, and `same` says
+ * that this very file was chosen. `sha` = the version that is there now and that the user agreed to replace, null = there is no file yet.
+ */
+ipcMain.handle('native-choose-save', async (event, suggestedName, current) => {
+  const now = openedDocument(current), name = path.basename(String(suggestedName || 'presentation.mslides'));
+  const { canceled, filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: now ? path.join(path.dirname(now), name) : name, filters: DIALOG_FILTER });
+  if (canceled || !filePath) return null;
+  const p = path.resolve(MSLIDES.test(filePath) ? filePath : `${filePath}.mslides`), choice = { path: p, name: path.basename(p) };
+  if (p !== path.resolve(filePath) && fs.existsSync(p)) return { ...choice, error: 'there is already a file with this name' }; // the dialog has not asked about this one
+  let sha = null, stamp;
+  try { ({ sha, stamp } = readFileState(p)); } catch (e) { if (e.code !== 'ENOENT') return { ...choice, error: String(e.message || e) }; }
+  allow(p);
+  return { ...choice, sha, stamp, same: !!now && sha !== null && realName(p) === realName(now) };
+});
 ipcMain.handle('native-stat', (_event, target) => {
   const p = openedDocument(target);
   if (!p) return { ok: false, error: 'not an opened document' };
@@ -97,7 +124,7 @@ async function lockDocument(p) {
   for (let i = 0; ; i++) {
     const { release, busy } = takeLock(p);
     if (release) return release;
-    if (i >= 40) throw new Error(`another program is saving this file (${path.basename(busy)})`);
+    if (i >= 40) throw Object.assign(new Error(`another program is saving this file (${path.basename(busy)})`), { lock: path.basename(busy) });
     await new Promise((r) => { setTimeout(r, 50); });
   }
 }
@@ -111,17 +138,20 @@ function backupDocument(p) {
 }
 /**
  * Replaces the file as a whole. `expected` = sha of the version it may replace: if the file is another one by now, nothing is written
- * and the answer is `changed`. It is compared before the work and again right before the new file takes its place.
+ * and the answer is `changed`. It is compared before the work and again right before the new file takes its place. `expected: null` = there
+ * must not be a file yet. A save that does not say what it replaces is refused. `locked` = another program is saving; its lock is named.
  */
 ipcMain.handle('native-write', async (_event, target, text, { expected, backup } = {}) => {
   let unlock = () => {}, tmp = null, copy = null, done = false;
   try {
     const opened = openedDocument(target);
-    if (!opened || typeof text !== 'string') return { ok: false, error: 'not an opened document' };
-    const p = fs.realpathSync(opened), st = fs.statSync(p); // a linked file stays a link
-    if (!st.isFile()) return { ok: false, error: 'not a file' };
-    fs.accessSync(p, fs.constants.W_OK); // a rename would also replace a write-protected file
-    const other = () => expected !== undefined && sha(fs.readFileSync(p)) !== expected;
+    if (!opened || typeof text !== 'string' || (expected !== null && typeof expected !== 'string')) return { ok: false, error: 'not an opened document' };
+    const isNew = expected === null;
+    const p = isNew ? path.join(fs.realpathSync(path.dirname(opened)), path.basename(opened)) : fs.realpathSync(opened); // a linked file stays a link
+    const st = isNew ? { mode: 0o666 } : fs.statSync(p);
+    if (!isNew && !st.isFile()) return { ok: false, error: 'not a file' };
+    if (!isNew) fs.accessSync(p, fs.constants.W_OK); // a rename would also replace a write-protected file
+    const other = () => (isNew ? !!fs.lstatSync(p, { throwIfNoEntry: false }) : sha(fs.readFileSync(p)) !== expected);
     unlock = await lockDocument(p);
     if (other()) return { ok: false, changed: true, error: 'the file was changed by another program' };
     tmp = `${p}.${process.pid}-${randomBytes(3).toString('hex')}.tmp`;
@@ -129,11 +159,13 @@ ipcMain.handle('native-write', async (_event, target, text, { expected, backup }
     try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     if (backup) copy = backupDocument(p);
     if (other()) return { ok: false, changed: true, error: 'the file was changed by another program' };
-    fs.renameSync(tmp, p);
+    if (isNew) { // a link, unlike a rename, never takes the place of a file that has just appeared; not every file system has links
+      try { fs.linkSync(tmp, p); fs.rmSync(tmp, { force: true }); } catch (e) { if (e.code === 'EEXIST') return { ok: false, changed: true, error: 'there is a file by now' }; if (!fs.existsSync(tmp)) throw e; fs.renameSync(tmp, p); }
+    } else fs.renameSync(tmp, p);
     done = true;
     return { ok: true, sha: sha(Buffer.from(text)), stamp: stampOf(fs.statSync(p)), ...(copy ? { backup: path.basename(copy) } : {}) };
   } catch (e) {
-    return failed(e);
+    return e && e.lock ? { ok: false, locked: e.lock, error: e.message } : failed(e);
   } finally {
     if (tmp && !done) fs.rmSync(tmp, { force: true });
     if (copy && !done) fs.rmSync(copy, { force: true });
@@ -160,7 +192,7 @@ function createWindow() {
     backgroundColor: '#eceef1',
     ...(TEST_HIDDEN ? { show: false } : {}),
     // A hidden window must still run timers/animation frames at full speed, or the tests would crawl.
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, ...(TEST_HIDDEN ? { backgroundThrottling: false } : {}) },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, ...(TEST_HIDDEN ? { backgroundThrottling: false, additionalArguments: TEST_DIALOGS ? [] : ['--without-file-dialogs'] } : {}) },
   });
   mainWin = win;
   // Presentation mode asks the page to go fullscreen, which would pop the hidden test window onto the display.
@@ -193,6 +225,7 @@ ipcMain.handle('print-to-pdf', async (event, suggestedName) => {
     filters: [{ name: 'PDF', extensions: ['pdf'] }],
   });
   if (canceled || !filePath) return null;
+  if (MSLIDES.test(filePath)) throw new Error('a presentation cannot be replaced by a PDF');
   fs.writeFileSync(filePath, data);
   return filePath;
 });

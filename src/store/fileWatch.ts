@@ -17,10 +17,12 @@ import { flash, loadedFile, parseProject, projectJson, rememberFile, saveProject
 /** The version of the file this presentation is based on. `file` = its content; `mine` = the same
  * after the app fitted boxes by itself (byItself), which is not the work of the user. */
 export interface Known { sha: string; stamp: Stamp; file: string; mine: string }
-type Notice = 'changed' | 'broken' | 'missing' | null;
+type Notice = 'changed' | 'broken' | 'missing' | 'locked' | null;
+/** Another program holds the lock of the file: which file, the name of its lock, how often in a row, and what the user wanted. */
+export interface Locked { name: string; lock: string; times: number; saveAs: boolean }
 export interface Conflict { disk: Disk; readable: boolean; mine: boolean }
 
-export const useFileState = create<{ notice: Notice; conflict: Conflict | null; /** the window with the kept work */ list: boolean }>(() => ({ notice: null, conflict: null, list: false }));
+export const useFileState = create<{ notice: Notice; locked?: Locked; conflict: Conflict | null; /** the window with the kept work */ list: boolean }>(() => ({ notice: null, conflict: null, list: false }));
 
 let known: Known | null = null;
 let watched: any = null; // the handle that `known` is about
@@ -114,7 +116,7 @@ export async function checkFile() {
     if (stale()) return;
     if (!still) clean = deck;
     known = { sha: disk.sha, stamp: disk.stamp, file: now || known.file, mine: now || known.mine }; seen = disk.stamp; suspect = '';
-    useFileState.setState({ notice: null });
+    useFileState.setState((s) => (s.notice === 'locked' ? s : { notice: null })); // still not saved
     await rememberFile(handle, deck.id, known);
     return;
   }
@@ -128,6 +130,8 @@ const EVERY = 2000;
 export function startFileWatch() {
   // New, Open and "Save As" replace the file: what was said about the old one is over.
   useStore.subscribe((s, p) => { if (s.fileHandle !== p.fileHandle && s.fileHandle !== watched) { round++; known = null; watched = null; useFileState.setState({ notice: null, conflict: null }); } });
+  // … and so is a save that did not work, when another presentation takes the place.
+  useStore.subscribe((s, p) => { if (s.deck.id !== p.deck.id && useFileState.getState().notice === 'locked') useFileState.setState({ notice: null }); });
   const now = () => { if (!document.hidden) void checkFile(); };
   window.addEventListener('focus', now);
   document.addEventListener('visibilitychange', now);
@@ -181,6 +185,7 @@ export function saveToFile(handle: any): Promise<'done' | 'elsewhere'> {
       flash(kept ? `저장됨 — ${handle.name}. 파일의 이전 내용은 ∑ 메뉴에 보관했습니다` : `저장됨 — ${handle.name}`, kept ? 4000 : undefined);
       return 'done';
     }
+    if (r.state === 'locked') { lockedOut(handle.name, r.lock); return 'done'; }
     if (r.state === 'changed') {
       const disk = await read(handle);
       if (disk.state === 'there') {
@@ -194,6 +199,25 @@ export function saveToFile(handle: any): Promise<'done' | 'elsewhere'> {
     missing(r.state);
     return 'elsewhere';
   });
+}
+/** Nothing was saved and nothing is lost: says why, and offers to try again or to save elsewhere (FileConflict). */
+export function lockedOut(name: string, lock: string, saveAs = false) {
+  const { notice, locked } = useFileState.getState();
+  useFileState.setState({ notice: 'locked', locked: { name, lock, saveAs, times: notice === 'locked' && locked?.name === name ? locked.times + 1 : 1 } });
+}
+/** The presentation belongs to a file that is known by a handle without a path (chosen in the dialog of 1.5.0 or before). The user has now
+ * shown where a file is: is it that one? If that cannot be found out, a file of the same name counts as it, so that nothing is replaced unasked. */
+export async function sameAsHandle(old: any, name: string, sha: string | null | undefined) {
+  if (!sha || !canRead(old) || hasPath(old) || String(old.name).normalize().toLowerCase() !== name.normalize().toLowerCase()) return false;
+  const disk = await read(old);
+  return disk.state !== 'there' || disk.sha === sha;
+}
+/** The file stays the same and what we know about it, too; only from now on it is known by its path. */
+export async function nowKnownAs(handle: any) {
+  if (useStore.getState().fileHandle !== watched) known = null;
+  watched = handle; round++;
+  useStore.setState({ fileHandle: handle });
+  await rememberFile(handle, useStore.getState().deck.id, known ?? undefined);
 }
 const missing = (state: string) => flash(state === 'missing' ? '파일이 삭제되었거나 옮겨졌습니다. 저장할 위치를 골라 주세요' : '파일에 저장할 수 없습니다. 다른 위치를 골라 주세요', 5000);
 
@@ -245,6 +269,7 @@ export function overwriteFile(): Promise<void> {
     if (old && !await keep(old.deck, old.assets, 'file', '덮어쓰기를')) return; // before anything is replaced
     const r = await write(handle, projectJson(), conflict.disk.sha, true);
     if (r.state === 'changed') { const disk = await read(handle); if (disk.state === 'there') { await ask(disk); flash('그사이 파일이 또 수정되었습니다. 다시 골라 주세요', 4000); return; } }
+    if (r.state === 'locked') { flash('다른 프로그램이 이 파일을 저장하고 있습니다. 아무것도 바꾸지 않았습니다. 잠시 뒤 다시 눌러 주세요', 6000); return; }
     if (r.state === 'unknown') { console.warn('the file cannot be saved', r); flash('파일을 백업하고 저장할 수 없어 덮어쓰기를 멈췄습니다. 디스크 공간과 권한을 확인해 주세요', 6000); return; }
     useFileState.setState({ conflict: null });
     if (r.state !== 'written') { missing(r.state); return; }
@@ -266,8 +291,10 @@ export function saveMineElsewhere() { postpone(); return saveProject(true); }
 export async function openedAgain(handle: any, disk: Disk): Promise<boolean> {
   const current = useStore.getState().fileHandle;
   if (!current || current !== watched || !known) return false;
-  const same = handle === current || (handle.nativePath ? handle.nativePath === current.nativePath : !current.nativePath && await handle.isSameEntry?.(current).catch(() => false));
+  const older = hasPath(handle) && !hasPath(current) && await sameAsHandle(current, handle.name, disk.sha);
+  const same = older || handle === current || (handle.nativePath ? handle.nativePath === current.nativePath : !current.nativePath && await handle.isSameEntry?.(current).catch(() => false));
   if (!same) return false;
+  if (older) await nowKnownAs(handle);
   if (!await hasOwnWork()) { if (disk.sha !== known.sha) await loadFile(); return true; }
   if (disk.sha !== known.sha) await ask(disk);
   else flash('이미 열려 있는 파일입니다. 저장하지 않은 작업을 그대로 두었습니다', 6000, { label: '파일 내용 불러오기', run: () => void loadFile() });

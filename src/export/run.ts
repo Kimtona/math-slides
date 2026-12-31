@@ -1,7 +1,7 @@
 import { useStore } from '../store/store';
 import { flash, safeName, saveBlob } from '../store/persistence';
 import { buildPptx } from './pptx';
-import type { NativeFile, Stamp } from '../store/fileDisk';
+import type { NativeFile, SavePlace, Stamp } from '../store/fileDisk';
 
 declare global {
   interface Window {
@@ -9,7 +9,9 @@ declare global {
       printToPDF: (suggestedName: string) => Promise<string | null>;
       openReady?: () => Promise<NativeFile[]>;
       onOpenFile?: (cb: (file: NativeFile) => void) => void;
-      writeFile?: (path: string, text: string, options?: { expected?: string; backup?: boolean }) => Promise<{ ok: boolean; error?: string; missing?: boolean; changed?: boolean; sha?: string; stamp?: Stamp; backup?: string }>;
+      chooseOpen?: () => Promise<NativeFile | null>;
+      chooseSave?: (suggestedName: string, current?: string) => Promise<SavePlace | null>;
+      writeFile?: (path: string, text: string, options: { expected: string | null; backup?: boolean }) => Promise<{ ok: boolean; error?: string; missing?: boolean; changed?: boolean; locked?: string; sha?: string; stamp?: Stamp; backup?: string }>;
       statFile?: (path: string) => Promise<{ ok: boolean; error?: string; missing?: boolean; stamp?: Stamp }>;
       readFile?: (path: string) => Promise<{ ok: boolean; error?: string; missing?: boolean; text?: string; sha?: string; stamp?: Stamp }>;
       readConfig?: () => Promise<{ path: string; text: string | null; error?: string }>;
@@ -86,7 +88,8 @@ export async function exportPptx() {
   const w = window as any;
   if (w.showSaveFilePicker) {
     try {
-      handle = await w.showSaveFilePicker({ suggestedName: name, types: PPTX_TYPES });
+      // No "all files": this dialog empties the chosen file at once, which must never be a presentation.
+      handle = await w.showSaveFilePicker({ suggestedName: name, types: PPTX_TYPES, excludeAcceptAllOption: true });
     } catch (e: any) {
       if (e?.name === 'AbortError') { busy = false; return; }
     }
