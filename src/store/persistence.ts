@@ -97,8 +97,10 @@ export function startAutosave() {
     clearTimeout(timer);
     timer = window.setTimeout(async () => {
       useStore.setState({ saveState: 'saving' });
-      await set(DECK_KEY, useStore.getState().deck);
-      useStore.setState({ saveState: 'saved' });
+      const { deck } = useStore.getState();
+      await set(DECK_KEY, deck);
+      // Edited while it was being written: that edit has its own timer, and is not saved before that one is done.
+      if (useStore.getState().deck === deck) useStore.setState({ saveState: 'saved' });
     }, 500);
   });
   // A reload/quit right after an edit must not lose it to the debounce.

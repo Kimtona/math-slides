@@ -123,6 +123,12 @@ part('ordinary work', async () => {
     await quiet(a, 'five saves'); assert.deepEqual(await a.toasts(), Array(5).fill(`저장됨 — ${path.basename(file)}`), 'the usual message and no other');
     await Promise.all([a.save(), a.save(), a.save()]); await quiet(a, 'saving several times at once');
     await a.note(1, 'autosaved only'); await a.settled(); await a.look(); await quiet(a, 'autosave'); assert.equal(onDisk(file).slides[1].notes, 'v5', 'autosave never writes the file');
+    // an edit while the autosave is writing the one before: it is not "saved" before it really is
+    const stored = await a.js(`new Promise((done) => {
+      const title = () => new Promise((r) => { const q = indexedDB.open('keyval-store'); q.onsuccess = () => { const g = q.result.transaction('keyval').objectStore('keyval').get('deck:v1'); g.onsuccess = () => { q.result.close(); r(g.result.title); }; }; });
+      const stop = store.subscribe((s, p) => { if (s.saveState === p.saveState) return; if (s.saveState === 'saving' && s.deck.title === 'first') queueMicrotask(() => store.getState().commit((d) => { d.title = 'second'; })); else if (s.saveState === 'saved') { stop(); title().then(done); } });
+      store.getState().commit((d) => { d.title = 'first'; });
+    })`); assert.equal(stored, 'second', 'the newer edit is stored when the app says so'); await a.js('store.getState().undo(); store.getState().undo()'); assert.equal(await a.title(), 'Shared talk');
     await a.js('store.getState().undo()'); assert.equal((await a.notes())[1], 'v5'); await a.js('store.getState().redo()'); assert.equal((await a.notes())[1], 'autosaved only'); await a.save();
     fs.utimesSync(file, new Date(), new Date()); await a.look(); await quiet(a, 'a file that was only touched');
     const text = fs.readFileSync(file, 'utf8'); fs.writeFileSync(file, JSON.stringify(JSON.parse(text), null, 2)); await a.look(); await quiet(a, 'the same content written in another way');
