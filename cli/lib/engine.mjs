@@ -1,16 +1,16 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MslidesError } from './errors.mjs';
+import { tempDir } from './temp.mjs';
 
 const home = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIMIT = 180_000;
 
 /** The built page: next to the command when it is installed, in dist-cli when it runs from the source. */
-function page() {
+export function page() {
   const found = ['page', '../dist-cli/page'].map((p) => path.join(home, p, 'index.html')).find(existsSync);
   if (!found) throw new MslidesError('not-built', 'the engine page is missing', 'Run "npm run cli:build" in the MathSlides folder.');
   return found;
@@ -29,22 +29,23 @@ function electron() {
 }
 
 /** Runs one call of cli/engine/main.tsx in a hidden window that has its own temporary profile. */
-export async function engine(call, { file, args, shots, scale, sheet } = {}) {
-  const program = electron(), dir = mkdtempSync(path.join(tmpdir(), 'mslides-')), jobFile = path.join(dir, 'job.json');
+export async function engine(call, { file, args, shots, scale, sheet, srgb } = {}) {
+  let child;
+  const program = electron(), temp = tempDir('mslides', () => child?.kill('SIGKILL')), { dir } = temp, jobFile = path.join(dir, 'job.json');
   try {
-    writeFileSync(jobFile, JSON.stringify({ page: page(), call, file, args, shots, scale, sheet }));
+    writeFileSync(jobFile, JSON.stringify({ page: page(), call, file, args, shots, scale, sheet, srgb }));
     const { ELECTRON_RUN_AS_NODE: _, ...env } = process.env;
     let log = '', late = false;
     await new Promise((resolve, reject) => {
-      const p = spawn(program, [path.join(home, 'engine.cjs')], { env: { ...env, MSLIDES_JOB: jobFile, MSLIDES_PROFILE: path.join(dir, 'profile') }, stdio: ['ignore', 'ignore', 'pipe'] });
+      const p = child = spawn(program, [path.join(home, 'engine.cjs')], { env: { ...env, MSLIDES_JOB: jobFile, MSLIDES_PROFILE: path.join(dir, 'profile') }, stdio: ['ignore', 'ignore', 'pipe'] });
       const timer = setTimeout(() => { late = true; p.kill('SIGKILL'); }, LIMIT);
       p.stderr.on('data', (d) => { log = (log + d).slice(-2000); });
       p.on('error', (e) => { clearTimeout(timer); reject(new MslidesError('no-electron', `Electron does not start: ${e.message}`, 'Reinstall it, or set MSLIDES_ELECTRON to an Electron program.')); });
-      p.on('close', () => { clearTimeout(timer); resolve(); });
+      p.on('close', () => { clearTimeout(timer); child = null; resolve(); });
     });
     if (!existsSync(`${jobFile}.answer`)) throw new MslidesError('engine-failed', late ? 'the engine did not answer in time' : 'the engine stopped without an answer', 'Try again. In a sandbox, Electron must be allowed to start.', { details: log.trim() || undefined });
     const { value, problem } = JSON.parse(readFileSync(`${jobFile}.answer`, 'utf8'));
     if (problem) { const { code, message, fix, stack, ...where } = problem; throw new MslidesError(code, message, fix, { ...where, details: stack }); }
     return value;
-  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { temp.remove(); }
 }

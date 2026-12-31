@@ -4,18 +4,22 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { engine } from './lib/engine.mjs';
-import { closest, errorText, listErrors, MslidesError } from './lib/errors.mjs';
+import { engine, page } from './lib/engine.mjs';
+import { closest, errorText, listErrors, MslidesError, MslidesErrors } from './lib/errors.mjs';
 import { baseOf, readDeck, sameFile, saveDeck } from './lib/files.mjs';
 import { mergeAssets, mergeDeck } from './lib/merge.mjs';
 import { checkBases, parseOps, prepareOps } from './lib/ops.mjs';
+import { preview } from './lib/preview.mjs';
 import { checkSchema } from './lib/schema-check.mjs';
+import { changeSite, findSite, initSite, openSite, planPublish, publishDeck, settings, unpublishDeck } from './lib/site.mjs';
+import { tempDir } from './lib/temp.mjs';
+import { upload } from './lib/upload.mjs';
 import { outline, viewSlide } from './lib/view.mjs';
 
 const home = path.dirname(fileURLToPath(import.meta.url));
 const HELP = `mslides reads, makes and edits MathSlides decks (.mslides).
 
-  mslides docs     [guide|format|layouts]       how to use it; start with "mslides docs guide"
+  mslides docs     [guide|format|layouts|publishing]  how to use it; start with "mslides docs guide"
   mslides outline  <file>                       number, id, layout, kind and title of every slide
   mslides show     <file> <slide…> [--full]     content of slides (number or id)
   mslides layouts                               layouts, their areas and how much fits
@@ -25,6 +29,17 @@ const HELP = `mslides reads, makes and edits MathSlides decks (.mslides).
   mslides validate <file> [slide…] [--info]     look for mistakes
   mslides render   <file> [slide…] --out <dir>  a PNG of every slide  [--scale 1] [--sheet]
   mslides schema                                JSON Schema of the file
+
+An archive is a folder with a web page of your slides. Only "site push --confirm" sends anything online.
+  mslides site init <folder>                    make an archive   [--title Slides] [--owner …] [--intro …] [--home <address>]
+  mslides site set | list | rebuild             change its settings, show what is in it, make its pages again
+  mslides site preview                          show it in the browser of this computer   [--port 4321]
+  mslides site push                             show what would change online; --confirm <version> sends it
+  mslides publish  <file>                       put a deck into the archive, or update it at the same address
+                     --category Paper|Lecture|Research|Talk --date 2026-12
+                     [--tags a,b] [--event …] [--abstract …] [--title …] [--slug …] [--update <slug>] [--new] [--allow <code>]
+  mslides unpublish <slug>                      take a deck out of the archive
+  --site <folder>, MSLIDES_SITE or the current folder says which archive
 
   --json   answer in JSON: {"ok": true, …} or {"ok": false, "errors": [{code, message, fix, …}]}
   <ops.json> can be - (standard input)
@@ -76,6 +91,58 @@ async function edit({ source, spec, out, expected, inPlace, keep }) {
     ],
   };
 }
+
+// ---------- the archive ----------
+const reviewLines = (list) => list.map((f) => `  ${f.level === 'allowed' ? 'allowed' : 'look at'} [${f.code}] ${f.n ? `slide ${f.n}: ` : ''}${f.message}`);
+async function publish(file, flags) {
+  const dir = findSite(flags.site), source = readDeck(file), { entry } = planPublish(openSite(dir), source.data.deck, flags), temp = tempDir('mslides');
+  try {
+    const shots = source.data.deck.slides.map((s, i) => ({ n: i + 1, slide: s.id, out: path.join(temp.dir, `${i + 1}.webp`), format: 'webp', scale: i ? 0.375 : 0.75 }));
+    const engineResult = await engine('publish', { file: source.path, shots, srgb: true }).catch(numbered(source.data.deck));
+    const allow = (flags.allow ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    const r = publishDeck(dir, { entry, engineResult, thumbs: shots.map((s) => readFileSync(s.out)), pageDir: path.dirname(page()), file, allow });
+    if (r.stops) throw new MslidesErrors(r.stops.map((f) => new MslidesError(f.code, f.message, `${f.fix} If everyone may see it: --allow ${f.code}`, { slide: f.slide, n: f.n })));
+    const { review, removed, updated, changed, links, site } = r, left = [removed.croppedPictures && `the hidden parts of ${removed.croppedPictures} cropped pictures`, removed.offSlide && `${removed.offSlide} elements beside the slides`].filter(Boolean);
+    return {
+      data: { site: dir, slug: entry.slug, title: entry.title, updated, ...(changed ? { changed } : {}), slides: engineResult.slides.length, page: path.join(dir, 'public', entry.slug, 'index.html'), leftOut: removed, links, review, online: false },
+      lines: [
+        `${updated ? 'updated' : 'published'} on this computer: "${entry.title}" at ${entry.slug}/ (${engineResult.slides.length} slides${changed ? `; ${changed.added} new, ${changed.changed} changed, ${changed.removed} removed` : ''})`,
+        `left out: speaker notes${left.length ? `, ${left.join(', ')}` : ''}`,
+        ...(review.length ? [`${review.length} to look at before it goes online:`, ...reviewLines(review)] : ['nothing private was found in the text']),
+        ...(links.length ? [`links to other pages: ${links.join('  ')}`] : []),
+        `The text inside pictures is not checked: look at every slide. mslides site preview --site ${JSON.stringify(dir)}`,
+        ...(site.remote ? ['Nothing online has changed: that needs "mslides site push".'] : []),
+      ],
+    };
+  } finally { temp.remove(); }
+}
+const SETTINGS = ['title', 'owner', 'intro', 'home', 'url', 'remote', 'branch'];
+const SITE = {
+  init: { flags: SETTINGS, run: (folder, flags) => { const dir = path.resolve(folder); initSite(dir, flags); return { data: { site: dir }, lines: [`made the archive ${dir}`, `public/ is the web page, data/ stays with you. Next: mslides publish <file> --site ${JSON.stringify(dir)} --category … --date …`] }; } },
+  set: { flags: SETTINGS, run: (dir, site, flags) => {
+    const s = settings(flags);
+    if (Object.keys(s).length) changeSite(dir, (x) => { Object.assign(x, s); });
+    const now = Object.fromEntries(SETTINGS.map((k) => [k, { ...site, ...s }[k]]));
+    return { data: { site: dir, settings: now }, lines: Object.entries(now).map(([k, v]) => `${k.padEnd(7)} ${v || '-'}`) };
+  } },
+  list: { run: (dir, site) => ({
+    data: { site: dir, decks: site.decks.map(({ slug, title, date, category, tags, event, abstract, slides, published, updated, review }) => ({ slug, title, date, category, tags, event, abstract, slides, published, updated, review })), retired: site.retired.map((r) => r.slug) },
+    lines: site.decks.length ? [...site.decks].sort((a, b) => b.date.localeCompare(a.date)).map((d) => `${d.date.padEnd(10)}  ${d.category.padEnd(8)}  ${d.slug}  "${d.title}"  ${d.slides} slides`) : ['nothing is published yet'],
+  }) },
+  rebuild: { run: (dir) => { changeSite(dir, () => ({})); return { data: { site: dir }, lines: ['made the pages again; the slides are the same'] }; } },
+  preview: { flags: ['port'], run: async (dir, site, flags) => {
+    const port = Number(flags.port ?? 4321);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) usage(`--port ${flags.port} is not possible`, 'For example --port 4321');
+    const url = `http://localhost:${(await preview(path.join(dir, 'public'), port)).address().port}/`;
+    return { data: { site: dir, url }, lines: [`${url}  (only on this computer; Ctrl+C ends it)`] };
+  } },
+  push: { flags: ['confirm'], run: (dir, site, flags) => {
+    const { sent, same, version, to, plan } = upload(dir, site, flags.confirm), review = site.decks.filter((d) => [...plan.add, ...plan.update].includes(d.slug) && d.review.length).map((d) => ({ slug: d.slug, findings: d.review }));
+    const what = [...plan.add.map((s) => `  new      ${s}/`), ...plan.update.map((s) => `  changed  ${s}/`), ...plan.remove.map((s) => `  removed  ${s}/`), `  files: ${plan.files.added} new, ${plan.files.changed} changed, ${plan.files.removed} removed`];
+    return { data: { site: dir, sent, version, to, plan, review }, lines: same ? [`${to.url} is up to date`] : sent ? [`sent to ${to.remote} (${to.branch}): soon at ${to.url}`, ...what]
+      : [`This would change ${to.url} (${to.remote}, ${to.branch}), for everyone to see:`, ...what, ...review.flatMap((r) => [`${r.slug}/ has something to look at:`, ...reviewLines(r.findings)]), `Nothing was sent. To send exactly this: mslides site push --confirm ${version}`] };
+  } },
+};
 
 // ---------- commands: each gives { data } for --json and { lines } for reading ----------
 const COMMANDS = {
@@ -134,9 +201,25 @@ const COMMANDS = {
     return { data: { pictures: shots.map(({ n, slide, out }) => ({ n, slide, file: out })), ...(sheet ? { sheet } : {}) }, lines: [...shots.map((s) => s.out), ...(sheet ? [sheet] : [])] };
   } },
   schema: { args: [0, 0], run: () => { const schema = readJson('mslides.schema.json'); return { data: { schema }, lines: [JSON.stringify(schema, null, 1)] }; } },
+  publish: { args: [1, 1], flags: ['site', 'title', 'date', 'category', 'tags', 'event', 'abstract', 'slug', 'update', 'new', 'allow'], run: ([file], flags) => publish(file, flags) },
+  unpublish: { args: [1, 1], flags: ['site'], run: ([slug], flags) => {
+    const dir = findSite(flags.site);
+    openSite(dir);
+    const { result } = unpublishDeck(dir, slug);
+    return { data: { site: dir, removed: slug, title: result.title }, lines: [`"${result.title}" is out of the archive. Its address stays reserved for it. Your file is untouched.`, 'If it is online, it disappears there with the next "mslides site push".'] };
+  } },
+  site: { args: [1, 2], flags: ['site', 'title', 'owner', 'intro', 'home', 'url', 'remote', 'branch', 'port', 'confirm'], run: ([what, folder], flags) => {
+    const own = Object.hasOwn(SITE, what) ? SITE[what] : usage(`there is no command "site ${what}"`, 'mslides site init, set, list, rebuild, preview or push');
+    const other = Object.keys(flags).find((k) => k !== 'site' && !own.flags?.includes(k));
+    if (other) usage(`"site ${what}" has no option --${other}`);
+    if ((what === 'init') !== !!folder) usage(`"site ${what}" is used differently`, what === 'init' ? 'mslides site init <folder>' : `mslides site ${what} --site <folder>`);
+    if (what === 'init') return own.run(folder, flags);
+    const dir = findSite(flags.site);
+    return own.run(dir, openSite(dir), flags);
+  } },
   docs: { args: [0, 1], run: ([name = 'guide']) => {
-    const files = { guide: 'AI_GUIDE.md', format: 'FORMAT_SPEC.md', layouts: 'LAYOUTS.md' };
-    if (!Object.hasOwn(files, name)) usage(`there is no document "${name}"`, 'mslides docs guide, mslides docs format or mslides docs layouts');
+    const files = { guide: 'AI_GUIDE.md', format: 'FORMAT_SPEC.md', layouts: 'LAYOUTS.md', publishing: 'PUBLISHING.md' };
+    if (!Object.hasOwn(files, name)) usage(`there is no document "${name}"`, 'mslides docs guide, format, layouts or publishing');
     const file = ['docs', '../docs/ai'].map((d) => path.join(home, d, files[name])).find(existsSync), body = readFileSync(file, 'utf8');
     return { data: { file: path.resolve(file), text: body }, lines: [body.trimEnd()] };
   } },
@@ -146,7 +229,7 @@ const print = (s) => process.stdout.write(`${s}\n`);
 async function main(argv) {
   const json = argv.includes('--json');
   try {
-    const options = { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, ...Object.fromEntries(['full', 'force', 'in-place', 'no-backup', 'no-base', 'info', 'sheet'].map((k) => [k, { type: 'boolean' }])), out: { type: 'string' }, scale: { type: 'string' } };
+    const options = { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, ...Object.fromEntries(['full', 'force', 'in-place', 'no-backup', 'no-base', 'info', 'sheet', 'new'].map((k) => [k, { type: 'boolean' }])), ...Object.fromEntries(['out', 'scale', 'site', 'title', 'date', 'category', 'tags', 'event', 'abstract', 'slug', 'update', 'allow', 'owner', 'intro', 'home', 'url', 'remote', 'branch', 'port', 'confirm'].map((k) => [k, { type: 'string' }])) };
     // Ids of slides may begin with "-". There are no short options but -h, so those are not options.
     const hide = (a) => (/^-[^-]/.test(a) && a !== '-h' ? `\0${a}` : a), bare = (a) => (typeof a === 'string' ? a.replace('\0', '') : a);
     let parsed;

@@ -1,0 +1,31 @@
+/*
+ * Every color of the library and of the viewer. A theme is another set of these values, for example
+ *   :root[data-theme=dark] { color-scheme: dark; --a-bg: …; --a-card: …; … }
+ * The names begin with --a- so that they never meet a variable of a slide. A slide (.sheet) sets all of its own colors, fonts and
+ * variables in r/<hash>/slide.css and takes nothing from here: tests/cli-site.mjs changes every value below and compares the slides.
+ */
+:root {
+  color-scheme: light;
+  --a-bg: #ebebeb;            /* page */
+  --a-card: #fff;             /* cards, bars, fields */
+  --a-raised: #fff;           /* the chosen one of several */
+  --a-well: #ececec;          /* the ground behind it */
+  --a-hover: #f1f1f1;         /* pointer on a card or bar */
+  --a-pick: #e1e1e1;          /* pointer on the page */
+  --a-ink: #1a1a1a;           /* text */
+  --a-soft: #5c5c5c;          /* less important text */
+  --a-faint: #696969;         /* numbers and counts */
+  --a-line: #d9d9d9;          /* borders */
+  --a-mark: #ffe58a;          /* words found in the library */
+  --a-focus: #1a66d0;         /* keyboard focus */
+  --a-blank: #fff;            /* a small picture before it has loaded */
+  --a-shadow: 0 1px 3px #0000001f;
+  --a-lift: 0 10px 22px #00000024, 0 2px 5px #00000014;
+  --a-sheet-shadow: 0 1px 3px #0000001f, 0 6px 22px #00000014;
+  --a-stage: #000;            /* around the slide in full screen */
+  --a-float: #1a1a1aee;       /* the bar over a slide in full screen */
+  --a-float-hover: #ffffff22;
+  --a-on-float: #fff;
+  --a-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", "Helvetica Neue", sans-serif;
+  --a-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Apple SD Gothic Neo", monospace;
+}

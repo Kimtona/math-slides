@@ -7,6 +7,7 @@
 | [`AI_GUIDE.md`](AI_GUIDE.md) | how to work: the steps, what makes a good slide, which layout. **Start here.** |
 | [`FORMAT_SPEC.md`](FORMAT_SPEC.md) | commands, operations, Markdown, errors |
 | [`LAYOUTS.md`](LAYOUTS.md) | every layout with its areas and how much fits |
+| [`PUBLISHING.md`](PUBLISHING.md) | decks as web pages: what is published, what never is, how it gets online |
 | [`examples/`](examples) | the operations file of a complete deck |
 
 To let an assistant work on a deck, it is enough to say: *"Run `mslides docs` and follow it. Then …"*

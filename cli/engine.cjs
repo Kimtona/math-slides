@@ -8,6 +8,7 @@ const { MSLIDES_JOB: jobFile, MSLIDES_PROFILE: profile } = process.env;
 const job = JSON.parse(fs.readFileSync(jobFile, 'utf8'));
 app.setPath('userData', profile);
 app.dock?.hide();
+if (job.srgb) app.commandLine.appendSwitch('force-color-profile', 'srgb'); // pictures for others do not depend on this screen
 const answer = (a) => { fs.writeFileSync(`${jobFile}.answer`, JSON.stringify(a)); app.exit(0); };
 
 app.whenReady().then(async () => {
@@ -25,9 +26,9 @@ app.whenReady().then(async () => {
       const debug = win.webContents.debugger;
       debug.attach('1.3');
       const density = await run('window.devicePixelRatio'); // the same size of picture on every screen
-      for (const { n, out } of job.shots) {
-        const clip = { x: 0, y: (n - 1) * 720, width: 1280, height: 720, scale: job.scale / density };
-        const { data } = await debug.sendCommand('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
+      for (const { n, out, scale = job.scale, format = 'png' } of job.shots) {
+        const clip = { x: 0, y: (n - 1) * 720, width: 1280, height: 720, scale: scale / density };
+        const { data } = await debug.sendCommand('Page.captureScreenshot', { format, ...(format === 'webp' ? { quality: 82 } : {}), captureBeyondViewport: true, clip });
         fs.writeFileSync(out, Buffer.from(data, 'base64'));
       }
       if (job.sheet) { // all slides in one picture, three in a row

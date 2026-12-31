@@ -62,6 +62,10 @@ Before every delete the path is re-checked: a real directory (not a symlink) own
 - No rotation or grouping. Crop is rectangular only.
 - Fonts with Korean glyphs (including NanumSquare) display `\` as `₩` in normal text. Equations are unaffected.
 
+## Running tests side by side
+
+`npm test` runs one test after the other, and nothing collides. Three pairs share a fixed port, so the two of a pair must not run at the same time: `hyperlinks` and `user-prefs` (5188), `image-radius` and `emoji-tool` (5189), `table` and `math-favorites` (5190). The second one stops at once with "Port … is already in use" (`strictPort`); it never uses the server of the first. Several tests also use the clipboard. To do: a port of its own for every test.
+
 ## The command line `mslides`
 
 Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/`, `electron/` or the packaged app depends on it.
@@ -77,6 +81,19 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 - `npm run cli:typecheck` checks `cli/engine`.
 - A new layout also needs a sentence in `cli/build/layouts-doc.mjs`.
 - Tests: `tests/cli-model.mjs` (no Electron), `tests/cli-edit.mjs` (the command with the real engine), `tests/cli-gui.mjs` (one deck edited by `mslides`, the app, and `mslides` again).
+
+### Archives (`mslides publish`, `mslides site`)
+
+| Place | |
+|---|---|
+| `cli/engine/publish.ts` | slides as HTML from the print DOM of the app: `pictures.ts` (visible part only, painted anew), `freeze.ts` (line breaks and heights are written down, so Safari shows the same lines), `slide-css.ts` (the rules in use, limited to `.sheet`), `hidden.ts` (what cannot be seen but read) |
+| `cli/lib/site.mjs`, `privacy.mjs`, `pages.mjs` | the archive folder and its changes, the rules for text and links, the HTML around the slides |
+| `cli/lib/preview.mjs`, `upload.mjs` | the server for this computer; the only code that sends something out |
+| `cli/site/` | the library and the viewer: plain CSS and JS without a build |
+
+- **Themes.** Every color of the pages is a variable in `cli/site/theme.css`; a theme is another set of values. The names begin with `--a-`, and `.sheet` starts from `all: initial` with values of its own, so no theme can reach a slide. `tests/cli-site-view.mjs` changes every variable and compares the slides pixel by pixel. New colors belong into `theme.css`.
+- **Published slides are never drawn again.** `data/decks/<slug>.json` keeps their HTML, `r/<hash>/slide.css` their style. A new `mslides` only changes `ui/<hash>/` and the HTML around the slides, so changes of the viewer have to keep working with the `.sheet` of older versions.
+- Tests: `tests/cli-site.mjs` (the command, privacy, damage, upload to a git folder on this computer), `tests/cli-site-view.mjs` (pages in a window: slides against `mslides render`, viewer, library, small screens). `SITE_VERBOSE=1` prints the difference of every slide.
 
 **Shipping it (planned, not started).** `mslides` is to come with the app: whoever has MathSlides installed needs no Node.js, no Electron and no source code for it. See "Planned: `mslides` inside the app" in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). `dist-cli` could also become an npm package (`"private": true` keeps it from being published), but that needs Node.js and fetches Electron (about 300 MB).
 

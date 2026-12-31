@@ -12,6 +12,7 @@ import { checkDocuments, checkRendering, type Finding } from './checks';
 import { describeLayouts } from './layouts';
 import { runOps, type Op } from './ops';
 import { Problem } from './problem';
+import { publish } from './publish';
 
 /**
  * What `mslides` runs in a hidden window (see cli/engine.cjs): the store, layout engine and renderer of the app, so a deck made
@@ -107,6 +108,7 @@ const calls = {
   layouts: () => describeLayouts(),
   validate: () => validate(),
   mount: () => mount(),
+  publish: async () => { await mount(); return publish(store().deck, store().assets); },
   apply,
 };
 export type Calls = typeof calls;

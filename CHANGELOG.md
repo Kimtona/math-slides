@@ -2,12 +2,13 @@
 
 공개된 버전의 전체 설명은 [Releases](https://github.com/Kimtona/math-slides/releases)에 있습니다. 1.3.1과 그 이전 버전도 그곳을 참고하세요.
 
-## 공개 전 (브랜치 `feature/ai-interface`)
+## 공개 전
 
 앱의 기능과 파일 형식은 1.5.0과 같습니다.
 
 - 명령줄 도구 `mslides`: `.mslides`를 읽고, 만들고, 부분 수정하고, 검사하고, 그림으로 그립니다. 앱의 레이아웃 엔진과 렌더러를 그대로 씁니다. 아직 배포에 포함되지 않습니다.
 - AI 도구를 위한 문서: `docs/ai/`.
+- Slide Archive(브랜치 `feature/slide-archive`): `mslides publish`가 덱을 검색할 수 있는 웹 페이지 모음으로 만듭니다. 이 컴퓨터의 폴더에만 만들고, 온라인으로는 `mslides site push --confirm`만 보냅니다. 발표자 노트, 잘라낸 그림, 그림 파일의 정보는 들어가지 않습니다. `docs/ai/PUBLISHING.md`.
 
 ## 1.5.0 (2026-12-29)
 

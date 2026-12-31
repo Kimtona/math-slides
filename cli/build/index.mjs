@@ -22,7 +22,7 @@ if (process.argv.includes('--data')) {
   writeFileSync(at('cli/data/layouts.json'), pretty(layouts));
   writeFileSync(at('docs/ai/LAYOUTS.md'), layoutsDoc(layouts));
 }
-for (const p of ['mslides.mjs', 'engine.cjs', 'lib', 'data']) cpSync(at('cli', p), at('dist-cli', p), { recursive: true });
+for (const p of ['mslides.mjs', 'engine.cjs', 'lib', 'data', 'site']) cpSync(at('cli', p), at('dist-cli', p), { recursive: true });
 cpSync(at('docs/ai'), at('dist-cli/docs'), { recursive: true });
 const { version, license, devDependencies, dependencies } = JSON.parse(readFileSync(at('package.json'), 'utf8'));
 writeFileSync(at('dist-cli/package.json'), pretty({

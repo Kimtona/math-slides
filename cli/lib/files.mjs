@@ -29,7 +29,7 @@ const shaOf = (file) => { try { return sha(fs.readFileSync(file)); } catch (e) {
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 /** Only one mslides at a time saves a file. A lock left by a process that is gone does not count. */
-function lock(target) {
+export function lock(target) {
   const file = `${target}.lock`;
   for (let i = 0; ; i++) {
     try { fs.writeFileSync(file, String(process.pid), { flag: 'wx' }); return () => fs.rmSync(file, { force: true }); } catch (e) {
