@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { createHash, randomBytes } = require('crypto');
 const { buildMenuTemplate } = require('./menu.cjs');
 
 // Run from source (npm run app, app:dev) the app keeps its own data: development never touches the presentation, settings or
@@ -34,12 +35,21 @@ function allow(p) {
 function documentPath(p) {
   return typeof p === 'string' && MSLIDES.test(p) ? path.resolve(p) : null;
 }
-function readDocument(p) {
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+/** Cheap sign of a change: compared first, the content is read only when this differs. */
+const stampOf = (st) => ({ mtime: st.mtimeMs, size: st.size });
+/** `sha` is of the exact bytes: a save says which version of the file it replaces. */
+function readFileState(p) {
   const st = fs.statSync(p);
   if (!st.isFile()) throw new Error('not a file');
   if (st.size > MAX_FILE_BYTES) throw new Error('file is too large');
+  const bytes = fs.readFileSync(p);
+  return { text: bytes.toString('utf8'), sha: sha(bytes), stamp: stampOf(st) };
+}
+function readDocument(p) {
+  const state = readFileState(p);
   allow(p);
-  return { path: p, name: path.basename(p), text: fs.readFileSync(p, 'utf8') };
+  return { path: p, name: path.basename(p), ...state };
 }
 function safeDocument(p) {
   try { return readDocument(p); } catch (e) { return { error: String(e.message || e), name: path.basename(p) }; }
@@ -68,18 +78,70 @@ ipcMain.handle('native-open-ready', () => {
   rendererReady = true;
   return openQueue.splice(0).map(safeDocument);
 });
-// Write-back only to documents that were opened through the OS (current file association of such documents).
-ipcMain.handle('native-write', (_event, target, text) => {
+// Everything below touches only documents that were opened through the OS (current file association of such documents).
+const openedDocument = (target) => { const p = documentPath(target); return p && allowedSet().has(p) ? p : null; };
+const failed = (e) => (e && e.code === 'ENOENT' ? { ok: false, missing: true, error: 'the file is not there' } : { ok: false, error: String((e && e.message) || e) });
+ipcMain.handle('native-stat', (_event, target) => {
+  const p = openedDocument(target);
+  if (!p) return { ok: false, error: 'not an opened document' };
+  try { const st = fs.statSync(p); return st.isFile() ? { ok: true, stamp: stampOf(st) } : { ok: false, missing: true, error: 'not a file' }; } catch (e) { return failed(e); }
+});
+ipcMain.handle('native-read', (_event, target) => {
+  const p = openedDocument(target);
+  if (!p) return { ok: false, error: 'not an opened document' };
+  try { return { ok: true, ...readFileState(p) }; } catch (e) { return failed(e); }
+});
+/** The same lock as `mslides` (cli/lib/files.mjs): the app and the command never replace a file at the same moment. */
+async function lockDocument(p) {
+  const file = `${p}.lock`, alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  for (let i = 0; ; i++) {
+    try { fs.writeFileSync(file, String(process.pid), { flag: 'wx' }); return () => fs.rmSync(file, { force: true }); } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let pid = 0;
+      try { pid = Number(fs.readFileSync(file, 'utf8')); } catch { continue; } // it has just gone
+      if (pid && !alive(pid)) { fs.rmSync(file, { force: true }); continue; }
+      if (i >= 40) throw new Error(`another program is saving this file (${path.basename(file)})`);
+      await new Promise((r) => { setTimeout(r, 50); });
+    }
+  }
+}
+/** <name>.backup-N.mslides beside the file, as `mslides` makes them. Never replaces anything. */
+function backupDocument(p) {
+  const { dir, name } = path.parse(p);
+  for (let i = 1; ; i++) {
+    const copy = path.join(dir, `${name}.backup-${i}.mslides`);
+    try { fs.copyFileSync(p, copy, fs.constants.COPYFILE_EXCL); return copy; } catch (e) { if (e.code !== 'EEXIST') { fs.rmSync(copy, { force: true }); throw e; } } // no half copy when the disk is full
+  }
+}
+/**
+ * Replaces the file as a whole. `expected` = sha of the version it may replace: if the file is another one by now, nothing is written
+ * and the answer is `changed`. It is compared before the work and again right before the new file takes its place.
+ */
+ipcMain.handle('native-write', async (_event, target, text, { expected, backup } = {}) => {
+  let unlock = () => {}, tmp = null, copy = null, done = false;
   try {
-    const p = documentPath(target);
-    if (!p || typeof text !== 'string' || !allowedSet().has(p)) return { ok: false, error: 'not an opened document' };
-    if (!fs.statSync(p).isFile()) return { ok: false, error: 'not a file' };
-    const tmp = p + '.tmp-' + process.pid;
-    fs.writeFileSync(tmp, text);
+    const opened = openedDocument(target);
+    if (!opened || typeof text !== 'string') return { ok: false, error: 'not an opened document' };
+    const p = fs.realpathSync(opened), st = fs.statSync(p); // a linked file stays a link
+    if (!st.isFile()) return { ok: false, error: 'not a file' };
+    fs.accessSync(p, fs.constants.W_OK); // a rename would also replace a write-protected file
+    const other = () => expected !== undefined && sha(fs.readFileSync(p)) !== expected;
+    unlock = await lockDocument(p);
+    if (other()) return { ok: false, changed: true, error: 'the file was changed by another program' };
+    tmp = `${p}.${process.pid}-${randomBytes(3).toString('hex')}.tmp`;
+    const fd = fs.openSync(tmp, 'wx', st.mode);
+    try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    if (backup) copy = backupDocument(p);
+    if (other()) return { ok: false, changed: true, error: 'the file was changed by another program' };
     fs.renameSync(tmp, p);
-    return { ok: true };
+    done = true;
+    return { ok: true, sha: sha(Buffer.from(text)), stamp: stampOf(fs.statSync(p)), ...(copy ? { backup: path.basename(copy) } : {}) };
   } catch (e) {
-    return { ok: false, error: String(e.message || e) };
+    return failed(e);
+  } finally {
+    if (tmp && !done) fs.rmSync(tmp, { force: true });
+    if (copy && !done) fs.rmSync(copy, { force: true });
+    unlock();
   }
 });
 app.on('open-file', (event, p) => { event.preventDefault(); requestOpen(p); });

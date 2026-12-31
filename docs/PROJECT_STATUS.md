@@ -47,7 +47,7 @@ Later:
 
 ### Planned: App Integration (phase 3)
 
-The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts, 3-2 the command inside the app, 3-3 additions to the command, 3-4 the interface, 3-5 validation. A release is a separate decision.
+The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (implemented, see "Changes from outside" below; not released), 3-2 the command inside the app, 3-3 additions to the command, 3-4 the interface, 3-5 validation. A release is a separate decision.
 
 Agreed: the app runs the packaged `mslides --json` as a process of its own and has no publishing code of its own; sign-in is the git of the computer, the app keeps no token; a new archive goes to `~/MathSlides Archive`; Apple Silicon Macs only; publishing lives in the export menu, the toolbar gets no new button; nothing about publishing is written into `.mslides`.
 
@@ -65,6 +65,8 @@ MathSlides.app/Contents
 ```
 
 Why not simpler: when the engine runs from the program of the editor, macOS takes it for MathSlides. With the editor closed, a double-clicked file went to the engine and was lost. Handing the file on still lost 1 of 18 (the engine was just ending); the activation policy `prohibited` changed nothing; the Helper program of Electron 44 refuses to start alone; a copy of the program in `Helpers/` or `Frameworks/` cannot find its helpers from inside the sandbox; an engine app that links to frameworks outside of itself has an invalid signature.
+
+**Must be verified in 3-2** (3-0 could not): the first launch of an app that was really distributed (downloaded, with quarantine), and the signature and packaging of the inner Engine app, also in `scripts/verify-macos-release.sh` (`Contents/Helpers/*.app`). A real double-click in Finder while the engine runs was confirmed by the owner on 2026-12-31.
 
 **Rules for publishing.**
 - What was previewed is what is sent. The draft is made from one snapshot of the document and has a version; only that version can be confirmed. If the document changes afterwards (in the app or by an AI), the window says so and offers a new preview; it never sends something that was not shown.
@@ -149,8 +151,23 @@ All in IndexedDB (idb-keyval), implemented in `src/store/persistence.ts`.
 
 - **`deck:v1`** — current working-presentation autosave. Updated by a 500 ms debounce while editing, on `pagehide`, and around lifecycle transitions. Restored at startup with the same `Deck.id`. Never overwrites explicit `.mslides`.
 - **`recovery:v1`** — bounded displaced-work recovery. When New Presentation / Open / Finder-open replaces meaningful (non-pristine) work, that deck is first stored here: max 3 entries, newest first, one per `Deck.id`. The ∑ menu shows only `직전 작업 복구` while entries exist; it swaps the newest entry with the current work (both decks sit in the stack until the swap completes, so a crash cannot lose either). This is deliberately NOT a history browser.
-- **`file:v1`** — current explicit `.mslides` association (file handle or native path + `Deck.id`). Holds no presentation content.
+- **`file:v1`** — current explicit `.mslides` association (file handle or native path + `Deck.id`), and `known`: the hash, date and size of the version of the file the presentation is based on, and hashes of the presentation at that moment. Holds no presentation content. 1.5.0 ignores `known`.
 - **`archive:v1`** — LEGACY ONLY. The old unbounded "Previous Presentations" storage. No longer written, shown, or used for recovery, and intentionally NOT deleted. Entries may be the only copy of work never saved as `.mslides`. Do not casually delete, clear, migrate or garbage-collect it; any cleanup needs a separate explicitly approved migration (a safe design: export meaningful entries to `.mslides` first). Assets referenced only by legacy archive entries are protected from asset GC while it is retained — keep it that way.
+
+### Changes from outside
+
+`src/store/fileWatch.ts` (rules), `src/store/fileDisk.ts` (reading and writing), `src/ui/FileConflict.tsx`, `native-stat`/`native-read`/`native-write` in `electron/main.cjs`.
+
+- The date and size of the file are looked at every 2 s while the window is visible, on return to the window and after a start. The content is read only when they differ, and always compared right before a save.
+- Only the file changed → notice with 불러오기, which is one undo step. Both changed → nothing is written, the user chooses: save as another file, load the file (own work is kept, see below), overwrite (the old version goes to `<name>.backup-N.mslides`, or is kept in the app for files of the file dialog, whose folder is not known). No automatic merge.
+- **Kept sides are never removed by the app** (agreed 2027-01-01): no limit of number or age, only the user deletes, after a warning. ∑ menu → 충돌 때 보관한 내용 열기 lists them with title, date and the space they take. Opening one leaves the copy in place; after a save as `.mslides` the list only says so. `src/store/keptWork.ts`, `src/ui/KeptWork.tsx`.
+- They live in a database of their own (`mathslides-kept`) with their own pictures, by content: equal work and equal pictures are stored once, and deleting a copy cannot touch a picture of another presentation. `recovery:v1` keeps the policy of 1.5.0 (3 entries).
+- If a copy cannot be written completely (full disk), nothing is loaded or overwritten and the choice stays open. While the disk is full Chromium may not open the database at all; it is readable again as soon as there is space.
+- A missing or unreadable file is reported after 1 s, because programs may replace a file in steps. Saving then asks for a place; a deleted file is never created again silently.
+- What the app changes by itself (measured heights, a box widened for its equation) is not the user's work: such code runs in `byItself`. Without that, looking at a deck would cause questions.
+- Saves run one at a time and use the lock file of `mslides`.
+- A file of the file dialog can be read after a restart only from the first click or key on.
+- The app has one window. A second MathSlides with the same file is treated like any other program.
 
 Abnormal-exit detection does not exist (no reliable signal in the current architecture); crashes restore silently from `deck:v1`, losing at most the last ~500 ms of edits.
 
@@ -163,6 +180,7 @@ Preserve unless a task explicitly redesigns them.
 - `.mslides` stays the document extension; UTI stays `com.mathslides.presentation`, conforming to `public.data`.
 - Finder double-click opening keeps working.
 - Save is explicit; autosave never overwrites `.mslides`; Save As makes an independent document.
+- A version of the file that the app has not seen is never overwritten without a question, and the side that is not chosen is kept. Ordinary editing shows no question.
 - Restart restores the current working state.
 - New/Open/Finder-open never silently destroy meaningful displaced work.
 - `recovery:v1` stays bounded; internal autosave history never reappears as a document list.

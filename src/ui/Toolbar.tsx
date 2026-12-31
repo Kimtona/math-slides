@@ -1,3 +1,5 @@
+import { useFileState } from '../store/fileWatch';
+import { hasKept } from '../store/keptWork';
 import { useStore } from '../store/store';
 import { Btn, Icons, MenuItem, Popover, Sep } from './controls';
 import { insertEmoji, insertLine, insertMathBox, insertShape, insertTable, insertTextCenter, pickImages } from '../canvas/insert';
@@ -12,9 +14,14 @@ export const MOD = isMac ? '⌘' : 'Ctrl+';
 
 /** Shown only while work displaced by New/Open is held in the recovery slot; not a list of documents. */
 function RecoverWork() {
-  const [has, setHas] = useState(false);
-  useEffect(() => { loadRecovery().then((r) => setHas(r.length > 0)); }, []);
-  return has ? <MenuItem onClick={restoreRecovered}>직전 작업 복구</MenuItem> : null;
+  const [has, setHas] = useState({ work: false, conflict: false });
+  useEffect(() => { void Promise.all([loadRecovery(), hasKept().catch(() => true /* not readable now, e.g. a full disk: the list says so */)]).then(([r, conflict]) => setHas({ work: r.length > 0, conflict })); }, []);
+  return (
+    <>
+      {has.work && <MenuItem onClick={restoreRecovered}>직전 작업 복구</MenuItem>}
+      {has.conflict && <MenuItem onClick={() => useFileState.setState({ list: true })}>충돌 때 보관한 내용 열기</MenuItem>}
+    </>
+  );
 }
 
 /** The shared Quick Emojis panel (same user preference as the Callout's) whose picks insert a standalone emoji. */

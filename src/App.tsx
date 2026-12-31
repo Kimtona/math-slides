@@ -10,6 +10,8 @@ import { LinkPopover } from './editor/LinkPopover';
 import { EmojiPickerHost } from './editor/EmojiPicker';
 import { LayoutPicker } from './ui/LayoutPicker';
 import { Presenter } from './ui/Presenter';
+import { FileConflict } from './ui/FileConflict';
+import { KeptWork } from './ui/KeptWork';
 import { PrintRoot } from './export/PrintRoot';
 import { useShortcuts } from './ui/useShortcuts';
 
@@ -70,6 +72,8 @@ export default function App() {
         <LinkPopover />
         <EmojiPickerHost />
         <LayoutPicker />
+        <KeptWork />
+        <FileConflict />
       </div>
       <PrintRoot />
       {presenting && <Presenter />}

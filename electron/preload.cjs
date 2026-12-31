@@ -7,7 +7,10 @@ contextBridge.exposeInMainWorld('native', {
   openReady: () => ipcRenderer.invoke('native-open-ready'),
   onOpenFile: (cb) => ipcRenderer.on('open-file', (_event, file) => cb(file)),
   // Only paths that were opened through the OS are writable.
-  writeFile: (target, text) => ipcRenderer.invoke('native-write', target, text),
+  // `options.expected` = the version (sha) it may replace, `options.backup` = keep that version beside it.
+  writeFile: (target, text, options) => ipcRenderer.invoke('native-write', target, text, options),
+  statFile: (target) => ipcRenderer.invoke('native-stat', target),
+  readFile: (target) => ipcRenderer.invoke('native-read', target),
   // User configuration file (config.txt in userData): read it, or create-if-missing and open it in the default editor.
   readConfig: () => ipcRenderer.invoke('config-read'),
   openConfig: (template) => ipcRenderer.invoke('config-open', template),

@@ -22,6 +22,7 @@ import { autoTarget, marksOf, targetsFor } from '../model/anchor';
 import { freeElement } from '../model/layout/remap';
 import { accepts, dropTarget, moveBoundary, type AreaBox } from '../model/layout/drop';
 import type { SplitBox } from '../model/layout/engine';
+import { byItself } from '../store/fileWatch';
 import { flash } from '../store/persistence';
 import { slideTokens, tokensOf } from '../model/design';
 import { layoutInfo } from '../store/layout';
@@ -704,7 +705,7 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
     const measure = () => {
       const h = Math.round(node.offsetHeight);
       const cur = currentSlide().elements.find((x) => x.id === el.id);
-      if (cur && h > 0 && cur.h !== h) useStore.getState().updateElements([el.id], (d) => { d.h = h; }, true);
+      if (cur && h > 0 && cur.h !== h) byItself(() => useStore.getState().updateElements([el.id], (d) => { d.h = h; }, true));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -724,7 +725,7 @@ const CanvasElement = memo(function CanvasElement({ el, editing }: { el: SlideEl
       const content = node.querySelector('.tb-content') as HTMLElement | null;
       const need = content ? Math.ceil(content.scrollWidth) : 0;
       const w = need > cur.w + 1 ? Math.min(need, SLIDE_W - cur.x) : cur.w;
-      if (Math.abs(cur.h - h) > 0.5 || w !== cur.w) useStore.getState().updateElements([el.id], (d) => { d.h = h; d.w = w; }, true);
+      if (Math.abs(cur.h - h) > 0.5 || w !== cur.w) byItself(() => useStore.getState().updateElements([el.id], (d) => { d.h = h; d.w = w; }, true));
     };
     measure();
     const ro = new ResizeObserver(measure);

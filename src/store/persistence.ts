@@ -5,6 +5,9 @@ import { newPresentation } from '../model/layout/slides';
 import { plainText } from '../editor/docUtils';
 import { useStore } from './store';
 import { layoutDeck } from './layout';
+import { canRead, diskOf, type Disk, type NativeFile } from './fileDisk';
+import { openedFrom, readKept, wasSaved } from './keptWork';
+import { apart, follow, followRestored, openedAgain, saveToFile, type Known } from './fileWatch';
 
 // Autosave: the deck JSON and each image asset are stored separately in IndexedDB,
 // so typing doesn't re-serialize megabytes of image data.
@@ -50,10 +53,11 @@ export async function startSession() {
     if (isValidDeck(last)) {
       const deck: Deck = last.id ? last : { ...last, id: uid() };
       useStore.getState().loadDeck(deck, await loadAssetsFor(deck));
-      const assoc = (await get(FILE_KEY)) as { handle?: any; nativePath?: string; name?: string; deckId?: string } | undefined;
+      const assoc = (await get(FILE_KEY)) as { handle?: any; nativePath?: string; name?: string; deckId?: string; known?: Known } | undefined;
       if (assoc && assoc.deckId === deck.id) {
         if (assoc.handle) useStore.setState({ fileHandle: assoc.handle });
         else if (assoc.nativePath && window.native?.writeFile) useStore.setState({ fileHandle: nativeFileHandle(assoc.nativePath, assoc.name ?? 'presentation.mslides') });
+        await followRestored(useStore.getState().fileHandle, assoc.known);
       }
       return;
     }
@@ -88,11 +92,11 @@ export function nativeFileHandle(path: string, name: string) {
 }
 
 /** Remember which .mslides file the current presentation belongs to (a File System Access handle, or an OS path). */
-async function rememberFile(handle: any, deckId: string | undefined) {
+export async function rememberFile(handle: any, deckId: string | undefined, known?: Known) {
   try {
     if (!handle || !deckId) return void (await del(FILE_KEY));
-    if (handle.nativePath) return void (await set(FILE_KEY, { nativePath: handle.nativePath, name: handle.name, deckId }));
-    await set(FILE_KEY, { handle, name: handle.name, deckId });
+    if (handle.nativePath) return void (await set(FILE_KEY, { nativePath: handle.nativePath, name: handle.name, deckId, known }));
+    await set(FILE_KEY, { handle, name: handle.name, deckId, known });
   } catch (e) {
     // Not every handle can be stored (e.g. non-native stand-ins); the in-memory association still works.
     console.warn('file handle not persisted', e);
@@ -101,7 +105,7 @@ async function rememberFile(handle: any, deckId: string | undefined) {
 }
 
 /** Immediate internal save of the working deck (crash safety at lifecycle switches). */
-const saveWorking = () => set(DECK_KEY, useStore.getState().deck);
+export const saveWorking = () => set(DECK_KEY, useStore.getState().deck);
 
 let timer: number | undefined;
 export function startAutosave() {
@@ -141,7 +145,7 @@ interface ProjectFile {
 
 const FILE_TYPES = [{ description: 'MathSlides presentation', accept: { 'application/json': ['.mslides'] } }];
 
-function projectJson(deckId?: string): string {
+export function projectJson(deckId?: string): string {
   const { assets } = useStore.getState();
   const deck = deckId ? { ...useStore.getState().deck, id: deckId } : useStore.getState().deck;
   const used = referencedAssetIds(deck);
@@ -210,38 +214,58 @@ function adoptIdentity(newId: string) {
  * Save As always asks for a file and makes the result an independent presentation with a NEW Deck.id
  * (the original file is not touched). Autosave never writes these files.
  */
-export async function saveProject(saveAs = false) {
+let saving: Promise<void> | null = null, choosing = false, again: boolean | null = null;
+export function saveProject(saveAs = false): Promise<void> {
+  // One save at a time. Asked for while one runs: once more afterwards, because there may be newer edits (not while a place is being chosen).
+  if (saving) { if (!choosing) again = saveAs || !!again; return saving; }
+  saving = (async () => {
+    try { for (let as: boolean | null = saveAs; as !== null; as = again) { again = null; await saveNow(as); } } finally { saving = null; again = null; }
+  })();
+  return saving;
+}
+
+/** No save is running. */
+export const idle = () => !saving;
+
+async function saveNow(saveAs: boolean) {
   const st = useStore.getState();
   const w = window as any;
   if (st.fileHandle && !saveAs) {
     try {
       await ensureWritable(st.fileHandle);
-      const ws = await st.fileHandle.createWritable();
-      await ws.write(new Blob([projectJson()], { type: 'application/json' }));
-      await ws.close();
-      flash('저장됨 — ' + st.fileHandle.name);
-      return;
+      if (canRead(st.fileHandle)) { if (await saveToFile(st.fileHandle) === 'done') return; }
+      else {
+        const ws = await st.fileHandle.createWritable();
+        await ws.write(new Blob([projectJson()], { type: 'application/json' }));
+        await ws.close();
+        flash('저장됨 — ' + st.fileHandle.name);
+        return;
+      }
     } catch (e) {
       console.warn('write to handle failed, asking for a file', e);
     }
   }
   const newId = saveAs ? uid() : undefined;
-  const blob = new Blob([projectJson(newId)], { type: 'application/json' });
+  const text = projectJson(newId), saved = useStore.getState().deck, blob = new Blob([text], { type: 'application/json' });
   if (w.showSaveFilePicker) {
+    choosing = true;
     try {
       const h = await w.showSaveFilePicker({ suggestedName: safeName(st.deck.title) + '.mslides', types: FILE_TYPES });
       const ws = await h.createWritable();
       await ws.write(blob);
       await ws.close();
+      await wasSaved(saved, st.assets, h.name).catch((e) => console.warn('kept work', e));
+      const unedited = useStore.getState().deck === saved;
       if (newId) adoptIdentity(newId);
       useStore.setState({ fileHandle: h });
-      await rememberFile(h, useStore.getState().deck.id);
+      const disk = canRead(h) ? await diskOf(await h.getFile()).catch(() => null) : null;
+      await follow(h, disk, unedited ? useStore.getState().deck : saved);
       await saveWorking();
       flash('저장됨 — ' + h.name);
       return;
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
-    }
+    } finally { choosing = false; }
   }
   await saveBlob(blob, safeName(st.deck.title) + '.mslides');
 }
@@ -269,7 +293,8 @@ export async function openProject() {
   }
   if (!file) return;
   try {
-    await openFromText(await file.text(), handle);
+    const disk = await diskOf(file);
+    await openFromText(disk.text, handle, disk);
   } catch (e) {
     alert('파일을 열 수 없습니다: ' + (e as Error).message);
   }
@@ -279,26 +304,43 @@ export async function openProject() {
  * The one Open path (in-app 열기… and files opened by the OS): validates the file, keeps meaningful current work in the recovery slot,
  * keeps the file's Deck.id, and makes the file the current one. Throws on an invalid file (nothing is changed then).
  */
-export async function openFromText(text: string, handle: any) {
-  const data = JSON.parse(text) as ProjectFile;
-  if (data?.format !== 'mathslides' || !isValidDeck(data.deck)) throw new Error('not a MathSlides file');
+export async function openFromText(text: string, handle: any, disk?: Disk) {
+  const file = parseProject(text);
+  if (handle && disk && await openedAgain(handle, disk)) return;
   // Never replace meaningful unsaved work silently: it goes to the recovery slot first (same-id entries are updated).
   await displaceCurrent();
-  const deck: Deck = data.deck.id ? data.deck : { ...data.deck, id: uid() }; // keep the file's identity
-  Object.values(data.assets ?? {}).forEach(saveAsset);
-  useStore.getState().loadDeck(deck, data.assets ?? {});
+  const { deck, assets } = apart(file.deck, file.assets, useStore.getState().assets);
+  Object.values(assets).forEach(saveAsset);
+  useStore.getState().loadDeck(deck, assets);
   useStore.setState({ fileHandle: handle });
-  await rememberFile(handle, deck.id);
+  await follow(handle, disk ?? null);
   await saveWorking();
+}
+/** The presentation in the text of a .mslides file. Throws when it is not one. */
+export function parseProject(text: string): { deck: Deck; assets: Record<string, Asset> } {
+  const data = JSON.parse(text) as ProjectFile;
+  if (data?.format !== 'mathslides' || !isValidDeck(data.deck)) throw new Error('not a MathSlides file');
+  return { deck: data.deck.id ? data.deck : { ...data.deck, id: uid() }, assets: data.assets ?? {} }; // keep the file's identity
+}
+/** Puts the new content of the same file in the place of the presentation, as one step that can be undone. */
+export function loadedFile(file: { deck: Deck; assets: Record<string, Asset> }, before: ReturnType<typeof useStore.getState>) {
+  const { deck, assets } = apart(file.deck, file.assets, before.assets), at = before.deck.slides.findIndex((s) => s.id === before.currentSlideId);
+  Object.values(assets).forEach(saveAsset);
+  useStore.getState().loadDeck(deck, { ...before.assets, ...assets });
+  const { slides } = useStore.getState().deck;
+  useStore.setState({
+    past: [...before.past, before.deck].map((d) => (d.id === deck.id ? d : { ...d, id: deck.id })).slice(-200),
+    currentSlideId: (slides.find((s) => s.id === before.currentSlideId) ?? slides[Math.min(at, slides.length - 1)] ?? slides[0]).id,
+  });
 }
 
 /** A request from the OS (see electron/main.cjs): same lifecycle as 열기…, errors become a toast. Requests are handled one at a time. */
 let nativeOpenChain: Promise<void> = Promise.resolve();
-export function openNativeFile(file: { path?: string; name?: string; text?: string; error?: string }) {
+export function openNativeFile(file: NativeFile) {
   nativeOpenChain = nativeOpenChain.then(async () => {
     try {
       if (file.error || typeof file.text !== 'string' || !file.path) throw new Error(file.error ?? 'unreadable file');
-      await openFromText(file.text, nativeFileHandle(file.path, file.name ?? 'presentation.mslides'));
+      await openFromText(file.text, nativeFileHandle(file.path, file.name ?? 'presentation.mslides'), file.sha && file.stamp ? { text: file.text, sha: file.sha, stamp: file.stamp } : undefined);
     } catch (e) {
       flash(`${file.name ?? '파일'}을(를) 열 수 없습니다: ${(e as Error).message}`);
     }
@@ -418,6 +460,29 @@ export async function restoreRecovered() {
   await rememberFile(null, undefined);
   await saveWorking();
   await set(RECOVERY_KEY, (await loadRecovery()).filter((a) => a.deck.id !== entry.deck.id).slice(0, RECOVERY_LIMIT));
+}
+
+/**
+ * Opens a kept side of a conflict (keptWork.ts) as a presentation of its own without a file. The copy itself stays where it is. A new
+ * Deck.id each time: two openings of the same copy must not take each other's place.
+ */
+export async function openKept(sha: string) {
+  try {
+    const kept = await readKept(sha);
+    if (!kept || !isValidDeck(kept.deck)) throw new Error('the copy cannot be read');
+    await displaceCurrent();
+    // Another picture may have the same id here, in the recovery slot or in an older presentation: that one keeps it.
+    const stored = await loadAssetsFor(kept.deck), { deck, assets } = apart({ ...kept.deck, id: uid() }, kept.assets, { ...stored, ...useStore.getState().assets });
+    await openedFrom(deck.id!, sha).catch((e) => console.warn('kept work', e));
+    Object.values(assets).forEach(saveAsset);
+    useStore.getState().loadDeck(deck, assets);
+    useStore.setState({ fileHandle: null });
+    await rememberFile(null, undefined);
+    await saveWorking();
+  } catch (e) {
+    console.warn('kept work', e);
+    flash('보관한 내용을 열지 못했습니다. 보관한 내용은 그대로 있습니다', 4000);
+  }
 }
 
 // ---------- tiny toast ----------

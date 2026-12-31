@@ -484,6 +484,35 @@ kbd { font-family: var(--ui-font); font-size: 11px; background: #f1f3f5; border:
 .toast button { margin: -4px -8px -4px 12px; padding: 4px 10px; border: 0; border-radius: 5px; background: rgba(255,255,255,.16); color: #fff; font: inherit; cursor: pointer; }
 .toast button:hover { background: rgba(255,255,255,.28); }
 
+/* ---------- the .mslides file was changed by another program ---------- */
+.file-notice { position: fixed; z-index: 140; left: 50%; top: 100px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 14px; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 6px 20px rgba(0,0,0,.14); font-size: 13px; white-space: nowrap; }
+.file-notice span { margin-right: 6px; }
+.file-notice button { padding: 5px 11px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.file-notice button:hover { background: var(--bg); }
+.file-notice button.primary { background: var(--accent); color: #fff; }
+.file-backdrop { background: rgba(31,35,40,.18); }
+.file-conflict { position: fixed; z-index: 151; left: 50%; top: 22vh; transform: translateX(-50%); width: 420px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,.22); font-size: 13px; }
+.file-conflict h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.file-conflict p { margin: 0 0 14px; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
+.file-conflict button { display: block; width: 100%; margin-top: 7px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.file-conflict button:hover, .file-conflict button:focus-visible { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+.file-conflict button b { display: block; font-weight: 600; }
+.file-conflict button span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.file-conflict button.cancel { width: auto; margin: 12px 0 0 auto; padding: 6px 14px; border-color: transparent; }
+
+.kept-work { top: 16vh; width: 520px; outline: none; }
+.kept-work p { margin-bottom: 10px; }
+.kept-work ul { margin: 0; padding: 0; max-height: 48vh; overflow-y: auto; list-style: none; border-top: 1px solid var(--line); }
+.kept-work li { display: flex; align-items: center; gap: 6px; min-height: 58px; padding: 9px 2px; border-bottom: 1px solid var(--line); box-sizing: border-box; }
+.kept-work li > div { flex: 1; min-width: 0; margin-right: 8px; }
+.kept-work li b { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.kept-work li span { display: block; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.kept-work li.none { justify-content: center; color: var(--muted); }
+.kept-work button { flex: none; width: auto; margin: 0; padding: 6px 12px; }
+.kept-work button.danger { border-color: #cf222e; background: #cf222e; color: #fff; }
+.kept-work button.danger:hover, .kept-work button.danger:focus-visible { background: #a40e26; }
+.kept-work footer { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; color: var(--muted); }
+
 /* ---------- export / print ---------- */
 .print-root { position: fixed; left: -100000px; top: 0; }
 .print-page { width: 1280px; height: 720px; overflow: hidden; position: relative; }

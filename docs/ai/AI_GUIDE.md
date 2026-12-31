@@ -20,7 +20,7 @@ Do at least one round of improvement after you have seen the slides.
 1. `mslides outline talk.mslides`: one line per slide. Start here, not with the file.
 2. `mslides show talk.mslides 7 12`: only the slides you need. Note each slide's `base`.
 3. Write operations, with `"base": {"<slide id>": "<base>"}` for every slide you change.
-4. `mslides apply talk.mslides ops.json --out talk-new.mslides`. The original stays as it is. Use `--in-place` only when the user wants the file itself changed, and ask them to **close the deck in the app first**: the app does not notice changes from outside, and saving there would undo yours.
+4. `mslides apply talk.mslides ops.json --out talk-new.mslides`. The original stays as it is. Use `--in-place` only when the user wants the file itself changed, and tell them that you did. If the deck is open in the app, the app shows a notice and the user loads your version there. MathSlides 1.5.0 and older do not notice changes from outside: with those, ask the user to **close the deck in the app first**, or saving there would undo your changes.
 5. Render the changed slides and look at them. Tell the user which slides changed.
 
 Change only what was asked. Slides you do not name stay exactly the same. For a few words use `replaceText`: formatting and equations around them stay.

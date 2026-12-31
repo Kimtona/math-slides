@@ -1,14 +1,17 @@
 import { useStore } from '../store/store';
 import { flash, safeName, saveBlob } from '../store/persistence';
 import { buildPptx } from './pptx';
+import type { NativeFile, Stamp } from '../store/fileDisk';
 
 declare global {
   interface Window {
     native?: {
       printToPDF: (suggestedName: string) => Promise<string | null>;
-      openReady?: () => Promise<{ path?: string; name?: string; text?: string; error?: string }[]>;
-      onOpenFile?: (cb: (file: { path?: string; name?: string; text?: string; error?: string }) => void) => void;
-      writeFile?: (path: string, text: string) => Promise<{ ok: boolean; error?: string }>;
+      openReady?: () => Promise<NativeFile[]>;
+      onOpenFile?: (cb: (file: NativeFile) => void) => void;
+      writeFile?: (path: string, text: string, options?: { expected?: string; backup?: boolean }) => Promise<{ ok: boolean; error?: string; missing?: boolean; changed?: boolean; sha?: string; stamp?: Stamp; backup?: string }>;
+      statFile?: (path: string) => Promise<{ ok: boolean; error?: string; missing?: boolean; stamp?: Stamp }>;
+      readFile?: (path: string) => Promise<{ ok: boolean; error?: string; missing?: boolean; text?: string; sha?: string; stamp?: Stamp }>;
       readConfig?: () => Promise<{ path: string; text: string | null; error?: string }>;
       openConfig?: (template: string) => Promise<{ ok: boolean; path: string; created: boolean; error?: string }>;
       writeConfig?: (text: string, expected: string | null) => Promise<{ ok: boolean; error?: string }>;

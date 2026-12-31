@@ -80,7 +80,7 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 - `npm run cli:data` also writes the generated files. Tests fail when they do not match the code: after a change of the file format or of the layouts, run it and commit the result.
 - `npm run cli:typecheck` checks `cli/engine`.
 - A new layout also needs a sentence in `cli/build/layouts-doc.mjs`.
-- Tests: `tests/cli-model.mjs` (no Electron), `tests/cli-edit.mjs` (the command with the real engine), `tests/cli-gui.mjs` (one deck edited by `mslides`, the app, and `mslides` again).
+- Tests: `tests/cli-model.mjs` (no Electron), `tests/cli-edit.mjs` (the command with the real engine), `tests/cli-gui.mjs` (one deck edited by `mslides`, the app, and `mslides` again), `tests/file-conflicts.mjs` (a file that is open in the app and changed by `mslides` or another MathSlides; takes names of parts as arguments).
 
 ### Archives (`mslides publish`, `mslides site`)
 

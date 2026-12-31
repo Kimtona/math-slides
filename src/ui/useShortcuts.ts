@@ -9,6 +9,7 @@ import {
 } from '../canvas/insert';
 import { nudgeSelection } from '../canvas/arrange';
 import { openProject, saveProject } from '../store/persistence';
+import { useFileState } from '../store/fileWatch';
 import { exportPdf, exportPptx } from '../export/run';
 import { plainText } from '../editor/docUtils';
 import { openImageLink } from '../editor/linkMark';
@@ -27,7 +28,7 @@ export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState();
-      if (st.presenting || st.exportMode || st.layoutPicker) return;
+      if (st.presenting || st.exportMode || st.layoutPicker || useFileState.getState().conflict || useFileState.getState().list) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       const typing = isTyping(e.target);
