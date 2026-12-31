@@ -19,19 +19,20 @@ A new session that knew nothing of the project made and edited decks with the co
 - `dense` counts table cells and LaTeX code as words.
 - `show` with one unknown slide gives none of the others. "Look at the slides: mslides render" leaves out the file. The documents name each other by file name, not as `mslides docs …`. Where the conclusion of `compare` stands is not documented.
 
-### Slide Archive (phase 2; made on 2026-12-31, on branch `feature/slide-archive`, nothing is online)
+### Slide Archive (phase 2; merged into `main` and first deployed on 2026-12-31)
 
 - Decided: static pages in a **separate GitHub organisation** (an origin apart from Mini Calendar); no login, no server, no Supabase; HTML for reading, WebP only for small pictures; PDF not offered; event and abstract optional; English interface; the look of the approved draft.
 - The renderer was not split from the app: `cli/engine` publishes what the app itself draws. `src/` and `electron/` are unchanged.
 - Local and public are separate commands. Only the owner decides which deck is published and when anything is sent.
-- Needs the owner's approval, each by itself: creating the organisation and repository (name and address are settled first), going online, publishing a real deck, merging into `main`.
+- Online: https://jeongyeon-slides.github.io (organisation `jeongyeon-slides`, repository `jeongyeon-slides.github.io`), with the six example decks. Publishing a real deck needs the owner's approval, each deck by itself.
 
 Known limits:
 
 - **Pictures are not read.** Names, faces and addresses in a screenshot are found only by looking at the preview. The rules for text find patterns (paths, keys, e-mail, phone, student number), not meaning.
 - Not tried on a real iPhone or iPad: swipe, pinch, turning the phone, full screen. Checked instead: Chromium at five screen sizes, and WebKit on the Mac at two. Where the browser has no full screen the button is not shown.
 - Not tried: the browser's own search (`⌘F`) reaching the slides that are not shown in Present. The search of the page is tested.
-- Upload is tested with a git folder on the same computer only, never with GitHub.
+- The automated tests upload to a git folder on the same computer. With GitHub, publish, update and unpublish were checked by hand once (2026-12-31); the pages followed after 30 to 50 seconds.
+- After an unpublish the files are gone from the site and the branch, but GitHub still serves them to anyone who knows the id of the old commit. Never upload what must not become public.
 - Pictures are compressed again (at most twice their size on the slide, WebP). In the real decks up to 1.3% of the pixels of a slide differ visibly in a close comparison with the app; slides without photos are the same.
 - PDF is not offered: the PDF of the app still contains the whole of a cropped picture.
 - The search finds words of equations only as they are written in LaTeX (`softmax`, `alpha`).

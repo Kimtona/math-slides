@@ -4,7 +4,7 @@
 
 **개발 중 (2026-12-31):** `src/`와 `electron/`은 바꾸지 않았다. 구조는 `docs/DEVELOPMENT.md`, 결정과 남은 점은 `docs/PROJECT_STATUS.md`에 있다.
 - 1단계, AI용 명령줄 도구 `mslides`: CI를 통과해 `main`에 병합했다(`936429e`). 앱에 포함하는 일(패키징)과 새 버전 배포는 승인받지 않았다.
-- 2단계, Slide Archive(`mslides publish`, `mslides site`): 브랜치 `feature/slide-archive`에 구현하고 로컬에서 검증했다. 새 GitHub 조직과 저장소, 외부 배포, 실제 발표 자료 공개, 브랜치 푸시와 병합은 각각 사용자 승인이 필요하다. 조직 이름과 주소는 만들기 전에 사용자와 정한다.
+- 2단계, Slide Archive(`mslides publish`, `mslides site`): 2026-12-31에 `main`에 병합했고, 공개용 예제 덱 6개를 https://jeongyeon-slides.github.io 에 배포해 게시, 갱신, 게시 취소를 확인했다. 실제 발표 자료 공개는 덱마다 사용자 승인이 필요하다.
 
 - 릴리스: https://github.com/Kimtona/math-slides/releases/tag/v1.5.0 (태그 `v1.5.0` = `9fb0d94`). 그 뒤의 커밋은 문서만 바꿨다.
 - 전체 테스트 46개, 타입 검사, 빌드, main CI, 태그 CI 통과. CI가 만든 배포 파일의 앱 코드는 로컬에서 테스트한 빌드와 같다.
