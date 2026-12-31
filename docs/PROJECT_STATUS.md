@@ -45,15 +45,33 @@ Later:
 - A Publish button in the app, after `mslides` comes with the app (below).
 - A clearer upload the first time: a check of the address after the first push.
 
-### Planned: `mslides` inside the app
+### Planned: App Integration (phase 3)
 
-Decided on 2026-12-31, not started; needs an approval of its own because it changes the packaging and the start of the app. Goal: installing MathSlides is all it takes to use `mslides`.
+The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts, 3-2 the command inside the app, 3-3 additions to the command, 3-4 the interface, 3-5 validation. A release is a separate decision.
 
-1. Put `dist-cli` (without its `package.json` dependency on Electron) into the resources of the app; `npm run dist:mac` builds it first. It has to stay outside of `app.asar`, or be read from there.
-2. The app's own program runs everything: `ELECTRON_RUN_AS_NODE=1` for the command, and a start option for the hidden engine window. A packaged Electron always starts `app.asar`, so `electron/main.cjs` has to recognise that option **before** the single-instance lock, the window and the user data folder, and run `engine.cjs` instead. `MSLIDES_ELECTRON` alone is not enough: it would open the user's MathSlides.
-3. A small script `mslides` for the PATH, put there by a menu item on request, never silently.
-4. To check: a running MathSlides and its data stay untouched while `mslides` works; signature of the changed bundle; start without Node.js on the computer; replacing the app by a newer one.
-5. In the app itself, before AI and people share one file in earnest: notice that an open file was changed from outside, and ask before saving over it.
+Agreed: the app runs the packaged `mslides --json` as a process of its own and has no publishing code of its own; sign-in is the git of the computer, the app keeps no token; a new archive goes to `~/MathSlides Archive`; Apple Silicon Macs only; publishing lives in the export menu, the toolbar gets no new button; nothing about publishing is written into `.mslides`.
+
+**Layout of the bundle (result of 3-0).** The engine is an app of its own inside of the app, with its own identifier:
+
+```
+MathSlides.app/Contents
+  MacOS/MathSlides                     the editor, unchanged
+  Frameworks/*.framework               links to the ones below (they stay inside the bundle)
+  Frameworks/MathSlides Helper*.app    unchanged
+  Helpers/MathSlides Engine.app        com.mathslides.app.engine, LSUIElement, no document types
+    Contents/MacOS/MathSlides Engine   runs the command (ELECTRON_RUN_AS_NODE) and the hidden engine window
+    Contents/Frameworks/               Electron itself and helpers of its own
+    Contents/Resources/mslides         dist-cli
+```
+
+Why not simpler: when the engine runs from the program of the editor, macOS takes it for MathSlides. With the editor closed, a double-clicked file went to the engine and was lost. Handing the file on still lost 1 of 18 (the engine was just ending); the activation policy `prohibited` changed nothing; the Helper program of Electron 44 refuses to start alone; a copy of the program in `Helpers/` or `Frameworks/` cannot find its helpers from inside the sandbox; an engine app that links to frameworks outside of itself has an invalid signature.
+
+**Rules for publishing.**
+- What was previewed is what is sent. The draft is made from one snapshot of the document and has a version; only that version can be confirmed. If the document changes afterwards (in the app or by an AI), the window says so and offers a new preview; it never sends something that was not shown.
+- Publishing never runs in the process of the editor, and the editor never waits for it.
+- A journal in the archive says how far a publication got. After a crash or a failed upload the archive is compared with the branch online before anything else happens: the same → finished; still the old one → offer to send again; something else → stop and ask. Nothing is overwritten by guessing.
+
+**Later, not in phase 3.** An Archive Manager: all published decks in one window, without opening their files. Themes for the archive.
 
 ## Version 1.5.0
 
