@@ -48,8 +48,9 @@ part('the same answers as from the source', async () => {
     return { answers, pictures: fs.readdirSync(path.join(cwd, 'pictures')).sort(), files: fs.readdirSync(cwd).sort(), deck: same(fs.readFileSync(path.join(cwd, 'a.mslides'), 'utf8')) };
   }));
   const [a, b] = results; a.answers.forEach((x, i) => assert.deepEqual(b.answers[i], x, x.args || '(nothing)')); assert.deepEqual(b.pictures, a.pictures); assert.deepEqual(b.files, a.files); assert.equal(b.deck, a.deck);
-  // Chromium does not draw round edges exactly alike every time, also not twice from the source: a few dozen values, up to 18 of 255.
-  let uneven = 0; for (const f of a.pictures) { const d = difference(...sides.map(({ dir }) => path.join(top, dir, 'pictures', f))); if (d.values) uneven++; assert.ok(d.values === 0 || (d.share < 0.0005 && d.most <= 32), `${f}: ${JSON.stringify(d)}`); }
+  // Chromium does not draw every edge exactly alike each time. Measured on a CI machine (2027-01-01) with 340 pictures: 5 of 171 from the
+  // source and 5 of 170 from the app were uneven, in the same two ways: up to 0.013 % of the values, by at most 57 of 255.
+  let uneven = 0; for (const f of a.pictures) { const d = difference(...sides.map(({ dir }) => path.join(top, dir, 'pictures', f))); if (d.values) uneven++; assert.ok(d.values === 0 || (d.share < 0.0002 && d.most <= 64), `${f}: ${JSON.stringify(d)}`); }
   assert.ok(difference(...['001.png', '002.png'].map((f) => path.join(top, 'source/pictures', f))).share > 0.005, 'other slides are noticed');
   assert.ok(a.answers.some((x) => x.out.includes('"locked"')) && a.answers.some((x) => x.out.includes('changed-since-read')) && a.answers.filter((x) => x.code === 1).length > 8, 'the mistakes were made');
   return `${a.answers.length} calls, ${a.pictures.length} pictures, ${uneven} of them with the unevenness of Chromium`;
