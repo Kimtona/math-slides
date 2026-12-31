@@ -68,7 +68,7 @@ Before every delete the path is re-checked: a real directory (not a symlink) own
 
 ## The command line `mslides`
 
-Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/`, `electron/` or the packaged app depends on it.
+Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/`, `electron/` or the packaged app depends on it. The other way round, it uses the engine from `src/` and the lock of the app (`electron/fileLock.cjs`, which `cli:build` puts into `dist-cli`).
 
 | | |
 |---|---|

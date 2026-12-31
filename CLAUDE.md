@@ -6,7 +6,7 @@ Before starting substantial work on this repository, read:
 - `HANDOFF.md`: state of the latest release, known limits, how to release.
 - `CHANGELOG.md`: what changed in each version, and why 1.4.0 was never published.
 
-The current stable version is 1.5.0. No further work is planned: start only what the user asks for, on a new branch from `main`.
+The current stable version is 1.5.0. `main` is ahead of it (the command `mslides`, archives, changes of open files from outside); nothing of that is released. Phase 3 goes on in steps, and **each step, each merge into `main` and each release needs its own approval by the user**. Where it stands: `HANDOFF.md`. Start on a new branch from `main`.
 
 ## Development rules
 
@@ -25,6 +25,8 @@ The current stable version is 1.5.0. No further work is planned: start only what
 - Prefer one focused commit per completed feature.
 - Do not amend an already approved checkpoint unless explicitly requested.
 - Do not push unless explicitly requested.
+- The app and `mslides` save files under one lock, `electron/fileLock.cjs`. Never write a second version of it.
+- Real presentations are only read as copies, and never published without approval of each one.
 - For significant UX/lifecycle features, prefer manual validation of the packaged app before creating the remote checkpoint.
 
 ## Testing discipline
@@ -38,5 +40,6 @@ Avoid excessive test execution during development.
 - If the full suite fails, do not repeatedly rerun it. Investigate the failure and rerun only the failing or directly related focused test first. Rerun the full suite after a fix only when needed for final confidence.
 - Do not create long-running polling, sampling, monitoring, retry, or repeated validation loops merely to verify that tests themselves are behaving.
 - Prefer manual UI verification by the user for visual/interaction polish instead of repeatedly exercising the whole GUI suite.
+- Before a merge the full CI has to pass on exactly the commit that is merged (`gh workflow run release.yml --ref <branch>`; see "CI" in `docs/DEVELOPMENT.md`). Merge by fast-forward, then it is not tested twice. Never try a failed test again to make it pass; only a part that got no machine may be started again.
 - If sufficient validation has already been completed on the current tree, do not rerun tests merely because the work is being staged, committed, reorganized into commits, or pushed.
 - Electron GUI tests run with hidden windows (`MATHSLIDES_TEST_HIDDEN`, set by `tests/electron-env.mjs`); set `MATHSLIDES_TEST_VISIBLE=1` to watch a run.

@@ -1,12 +1,12 @@
 # MathSlides Project Status
 
-## AI interface (branch `feature/ai-interface`, not released)
+## AI interface (in `main`, not released)
 
 `.mslides` JSON stays the only source of truth. AI assistants edit it through `cli/mslides.mjs`, never by hand; Markdown is only the way to write a text into an operation. The app has no AI, no API key and no Markdown editor, on purpose. Structure and commands: `docs/DEVELOPMENT.md`; public documents: `docs/ai/`.
 
 - **Untouched means identical.** `cli/lib/merge.mjs` compares the deck before and after the operations *as the app opened it* and keeps the JSON of the file for everything that is equal, so what the app fills in on opening never leaks into slides nobody edited. The engine refuses an edit that would change a slide no operation names.
 - **Conflicts.** Each slide has a `base` (hash of its JSON); `apply` needs it for every slide it changes. The file is compared with the bytes that were read again right before the new file takes its place (`saveDeck` in `cli/lib/files.mjs`): temp file, fsync, backup, compare, rename.
-- **The app does not notice changes from outside.** If a deck is open in the app while `mslides` edits the file in place, saving in the app overwrites that edit. Until the app checks this, `apply` writes a copy unless told otherwise.
+- **A deck that is open in the app.** The app in `main` notices the change ("Changes from outside" below). The released 1.5.0 does not: saving there overwrites the edit. `apply` therefore still writes a copy unless told otherwise.
 - Table cells hold no equations, lists or code (the cell editor would drop them), so `mslides` refuses them.
 
 ### Open points from the last independent trial (2026-12-31)
@@ -47,7 +47,7 @@ Later:
 
 ### Planned: App Integration (phase 3)
 
-The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (implemented, see "Changes from outside" below; not released), 3-2 the command inside the app, 3-3 additions to the command, 3-4 the interface, 3-5 validation. A release is a separate decision.
+The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (done, in `main` since 2027-01-01, not released; see "Changes from outside" below), 3-2 the command inside the app (next, not started, not approved), 3-3 additions to the command, 3-4 the interface, 3-5 validation. A release is a separate decision.
 
 Agreed: the app runs the packaged `mslides --json` as a process of its own and has no publishing code of its own; sign-in is the git of the computer, the app keeps no token; a new archive goes to `~/MathSlides Archive`; Apple Silicon Macs only; publishing lives in the export menu, the toolbar gets no new button; nothing about publishing is written into `.mslides`.
 
@@ -167,7 +167,21 @@ All in IndexedDB (idb-keyval), implemented in `src/store/persistence.ts`.
 - What the app changes by itself (measured heights, a box widened for its equation) is not the user's work: such code runs in `byItself`. Without that, looking at a deck would cause questions.
 - Saves run one at a time. The app and `mslides` lock a file with the same module, `electron/fileLock.cjs` (`<file>.lock`, the rules are at its top; `tests/file-lock.mjs` tries every point at which another program can come in). Never write a second version of it: two that differed slightly let two programs save at once. Programs that do not know the lock are noticed by comparing the content right before the file is replaced; only a change in the instant between the two cannot be seen.
 - A file of the file dialog can be read after a restart only from the first click or key on.
+- Files of the file dialog have no lock (the page does not know their folder); there the content is compared right before the save.
 - The app has one window. A second MathSlides with the same file is treated like any other program.
+
+**Verified** (2027-01-01, commit `3f569c4`): all 53 tests and the DMG in CI at the first attempt. The lock: 708 orders in which another program can come in, 30 processes of which 24 are killed, 2,125 saves of six programs, none lost. The app against three programs with the saving code of `mslides`: 41 conflicts, one kept copy each, no save lost. `tests/file-conflicts.mjs` eight times in a row on a CI machine. An exFAT disk, which has no links, was tried by hand.
+
+**What it cannot do.**
+- A program that does not know the lock and replaces the file between the last reading of the file and its replacement (milliseconds, longer for a very large file) is overwritten without notice. macOS offers Node no "replace only if unchanged".
+- The lock is for programs on one computer. Two computers with one file in a synchronised or network folder do not see each other's processes; there only the comparison of the content protects.
+- A lock is recognised as left behind when its process is gone. If macOS has given the number to another program meanwhile (after a restart, say), saving is refused although nobody saves. Nothing is lost; see below. On disks without links (exFAT) the same holds for a lock without a number.
+
+**When saving is refused because of a lock.** `mslides` answers `locked` and names the lock file. The app waits two seconds and then **only asks for a place to save, without saying why** (the reason is in the console; to be improved, needs approval because it changes what the user sees). A save normally takes less than a second, and a lock left by a crash is normally removed by the next save.
+1. If the app asks for a place although the file is still there, cancel and save again after a few seconds. The work stays in the app and in the autosave. Or save under another name. Do not choose the same file in that dialog: this way of writing knows neither the lock nor the conflict question.
+2. Quit every other MathSlides and `mslides` that may use the file.
+3. If it is still refused, look beside the presentation for `<name>.mslides.lock` (or `….lock.lock`) and delete it. **Never delete it while another program may be saving, and never delete the `.mslides` itself.**
+4. After a crash, `<name>.mslides.lock.<number>-<letters>` and `<name>.mslides.<number>-<letters>.tmp` may be left. They are of no use to anyone and can be deleted when no program is saving.
 
 Abnormal-exit detection does not exist (no reliable signal in the current architecture); crashes restore silently from `deck:v1`, losing at most the last ~500 ms of edits.
 

@@ -178,7 +178,8 @@ With `--json`: `{"code", "message", "fix"}` and, where they apply, `op` (number 
 | `unknown-field`, `missing-field`, `bad-value`, `bad-json` | the operations file is written wrongly |
 | `bad-markdown`, `equation-in-cell` | the text cannot be read |
 | `generated-text`, `generated-slide`, `placed-by-layout`, `wrong-element`, `wrong-area` | not possible for this element; `fix` says what is |
-| `file-exists`, `would-overwrite`, `locked`, `cannot-write` | nothing was saved; choose another place or wait |
+| `file-exists`, `would-overwrite`, `cannot-write` | nothing was saved; choose another place |
+| `locked` | another program is saving the file, nothing was saved. Wait a few seconds and try again. If it stays, ask the user: the lock file named in `fix` may only be deleted when neither the app nor another `mslides` is using the deck |
 
 ## What `validate` checks
 

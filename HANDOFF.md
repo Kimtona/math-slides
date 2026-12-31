@@ -2,11 +2,25 @@
 
 **상태 (2026-12-29): v1.5.0 정식 공개와 설치 앱 업데이트 완료.**
 
-**개발 중 (2026-12-31):** `src/`와 `electron/`은 바꾸지 않았다. 구조는 `docs/DEVELOPMENT.md`, 결정과 남은 점은 `docs/PROJECT_STATUS.md`에 있다.
-- 1단계, AI용 명령줄 도구 `mslides`: CI를 통과해 `main`에 병합했다(`936429e`). 앱에 포함하는 일(패키징)과 새 버전 배포는 승인받지 않았다.
-- 2단계, Slide Archive(`mslides publish`, `mslides site`): 2026-12-31에 `main`에 병합했고, 공개용 예제 덱 6개를 https://jeongyeon-slides.github.io 에 배포해 게시, 갱신, 게시 취소를 확인했다. 실제 발표 자료 공개는 덱마다 사용자 승인이 필요하다.
+## 개발 상황 (2027-01-01)
 
-- 릴리스: https://github.com/Kimtona/math-slides/releases/tag/v1.5.0 (태그 `v1.5.0` = `9fb0d94`). 그 뒤의 커밋은 문서만 바꿨다.
+`main`은 1.5.0보다 앞서 있고, 아래 내용은 아직 배포하지 않았다. 구조는 `docs/DEVELOPMENT.md`, 결정과 한계는 `docs/PROJECT_STATUS.md`에 있다. **단계, `main` 병합, 새 버전 배포는 각각 사용자 승인이 필요하다.**
+
+| 단계 | 상태 |
+|---|---|
+| 1. AI용 명령줄 도구 `mslides` | `main`에 병합 |
+| 2. Slide Archive(`mslides publish`, `mslides site`) | `main`에 병합. 예제 덱 6개를 https://jeongyeon-slides.github.io 에 배포. 실제 발표 자료 공개는 덱마다 승인 필요 |
+| 3-0. 패키징 시험 | 완료. 앱 안에 별도의 Engine 앱을 두는 구조로 확정 |
+| 3-1. 외부 변경 감지와 저장 충돌 | `main`에 병합(`3f569c4`). 앱과 `mslides`가 잠금 하나를 함께 씀 |
+| CI | Mac 3대로 나눠 실행. Full CI 기록이 10회쯤 쌓이면 1·2·3대를 다시 비교 |
+| 3-2. 앱에 `mslides` 내장 | **시작 전.** 필수 검증: 실제로 내려받은 앱의 최초 실행, Engine 앱의 서명과 패키징 |
+| 3-3 ~ 3-5. 게시 초안과 기록, 게시 화면, 전체 검증 | 시작 전 |
+
+저장이 잠금 때문에 거부될 때의 복구 방법: `docs/PROJECT_STATUS.md`의 "When saving is refused because of a lock".
+
+## 1.5.0 릴리스
+
+- 릴리스: https://github.com/Kimtona/math-slides/releases/tag/v1.5.0 (태그 `v1.5.0` = `9fb0d94`).
 - 전체 테스트 46개, 타입 검사, 빌드, main CI, 태그 CI 통과. CI가 만든 배포 파일의 앱 코드는 로컬에서 테스트한 빌드와 같다.
 - 설치 앱은 공개된 DMG의 앱과 파일 전체가 같다. 교체 전후로 사용자 데이터는 바뀌지 않았다.
 - 복구: `~/MathSlides-Backups/2026-12-29-before-1.5.0`에 1.4.0 앱, 데이터, 발표 파일, `복구-방법.txt`가 있다. 데이터 복사본으로 1.4.0 → 1.5.0 → 1.4.0을 열어 저장된 내용이 그대로인 것을 확인했다.
@@ -14,13 +28,13 @@
 ## 다시 개발을 시작할 때
 
 1. `CLAUDE.md`, `docs/PROJECT_STATUS.md`, 이 문서를 읽는다.
-2. `main`에서 새 브랜치를 만든다. 1.5.0까지의 기능 브랜치는 모두 `main`에 들어 있다.
+2. `main`에서 새 브랜치를 만든다. 지금까지의 기능 브랜치는 모두 `main`에 들어 있다. 병합 전에 그 커밋에서 Full CI를 통과시키고 fast-forward로 병합하면 같은 검사를 반복하지 않는다.
 3. 릴리스 절차: main 푸시 → main CI 통과 → 태그 푸시 → 태그 CI가 초안을 만듦 → DMG 검증 → 릴리스 노트를 넣고 공개.
 4. CI 작업이 약 15분 뒤 단계 0개로 취소되면 GitHub의 macOS 서버를 배정받지 못한 것이다. `gh run rerun <번호> --failed`로 그 작업만 다시 실행한다. 단계가 실행된 뒤의 실패는 진짜 실패로 보고 원인을 찾는다.
 5. 실행은 `npm run app:dev`(그 밖의 명령은 `docs/DEVELOPMENT.md`). 소스에서 실행하면 `math-slides-dev` 폴더를 쓰므로 설치 앱의 실제 데이터(`~/Library/Application Support/math-slides`)와 섞이지 않는다.
 6. 설치 앱은 사용자가 요청할 때만 바꾼다. 이 Mac의 여러 계정이 같은 앱을 쓰므로 모든 계정에서 저장하고 종료했는지 먼저 확인하고, 앱과 데이터를 백업한 뒤 교체한다.
 
-개발용 worktree, 기능 브랜치, 시험용 앱은 릴리스 뒤에 모두 정리했다. 작업 폴더는 `~/math-slides` 하나다.
+작업 폴더는 `~/math-slides`다.
 
 변경 내용은 `CHANGELOG.md`, 구조와 규칙은 `docs/PROJECT_STATUS.md`에 있다.
 
