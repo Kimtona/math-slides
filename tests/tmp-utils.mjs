@@ -5,7 +5,8 @@
  * is re-checked: a real directory (not a symlink) owned by this user, directly inside the system temp dir, named mathslides-*.
  *
  * - Normal end, failed assertion, uncaught error: removed on process exit (an uncaught error is printed first, exit code 1).
- * - SIGINT / SIGTERM: this process's direct child processes (the Electron app) are stopped, then the folders are removed.
+ * - Whenever the process ends, also by SIGINT / SIGTERM: its direct child processes that still run (the Electron app after a failure)
+ *   are stopped first. They would go on for ever, slow down the tests that follow, and write into the folders that are removed.
  * - MATHSLIDES_KEEP_TMP=1: nothing is removed and every kept path is printed (to debug a failure).
  * - A directory given by the user (e.g. MATHSLIDES_TEST_OUTPUT) is not created here, so it is never tracked or removed.
  * - SIGKILL, a crash of the machine or an out-of-memory kill cannot run any code: those folders stay behind (see docs/DEVELOPMENT.md).
@@ -42,10 +43,13 @@ export function makeTempDir(prefix) {
 /** Paths that stay after this process (MATHSLIDES_KEEP_TMP=1) or that were supplied by the user: worth printing as OUTPUT. */
 export const printOutput = (dir) => { if (!tracked.has(dir) || keep()) console.log('OUTPUT', dir); };
 
+/** Only our own children, never anything by name. */
+const stopChildren = () => { spawnSync('pkill', ['-TERM', '-P', String(process.pid)], { stdio: 'ignore' }); };
 let cleaned = false;
 function cleanup(code) {
   if (cleaned) return;
   cleaned = true;
+  stopChildren();
   if (!tracked.size) return;
   if (keep()) {
     console.error(`MATHSLIDES_KEEP_TMP=1: kept ${tracked.size} temp folder(s):\n${[...tracked].map((d) => '  ' + d).join('\n')}`);
@@ -66,8 +70,6 @@ for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(sig, () => {
     // Another listener (e.g. rich-text --interactive waits for Ctrl-C and then shuts down itself): let it finish, the exit hook cleans.
     if (process.listenerCount(sig) > 1) return;
-    // Stop only our own children (the Electron app) so nothing writes into the folders while they are removed.
-    spawnSync('pkill', ['-TERM', '-P', String(process.pid)], { stdio: 'ignore' });
     cleanup(0);
     process.exit(code);
   });

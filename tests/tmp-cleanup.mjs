@@ -25,6 +25,7 @@ else if (S === 'throw') { say({ dirs: [mk('mathslides-a-')] }); throw new Error(
 else if (S === 'exitcode') { say({ dirs: [mk('mathslides-a-')] }); console.error('assertion text printed by the test'); process.exitCode = 1; }
 else if (S === 'assert') { say({ dirs: [mk('mathslides-a-')] }); (await import('node:assert/strict')).default.equal(1, 2); }
 else if (S === 'reject') { say({ dirs: [mk('mathslides-a-')] }); await Promise.reject(new Error('boom-rejected')); }
+else if (S === 'throw-child') { say({ dirs: [mk('mathslides-a-')], kid: spawn('sleep', ['120'], { stdio: 'ignore' }).pid }); throw new Error('boom-uncaught'); }
 else if (S === 'output') { const d = mk('mathslides-a-'); say({ dirs: [d] }); printOutput(process.env.OUT); printOutput(d); }
 else if (S === 'swap') { const d = mk('mathslides-a-'); fs.rmSync(d, { recursive: true }); fs.symlinkSync(process.env.VICTIM, d); say({ dirs: [d] }); }
 else if (S === 'badprefix') { let r = []; for (const p of ['x-', 'mathslides-', '../mathslides-a-', 'mathslides-A-']) { try { makeTempDir(p); r.push('created ' + p); } catch { r.push('refused'); } } say({ r }); }
@@ -86,6 +87,10 @@ try {
     assert.deepEqual(sandboxLeft(), []); untouched();
   }
   console.log('PASS failures (uncaught error, failed assertion, rejection, exit code 1): message first, then cleanup');
+
+  // an app that still runs when a test fails does not go on
+  r = run('throw-child'); assert.notEqual(r.status, 0); assert.ok(r.stderr.includes('boom-uncaught')); await until(() => !alive(r.info.kid), 'the child of a failed test still runs'); assert.deepEqual(sandboxLeft(), []);
+  console.log('PASS a failed test stops the processes it started');
 
   // 3. MATHSLIDES_KEEP_TMP=1
   r = run('ok', { MATHSLIDES_KEEP_TMP: '1' });

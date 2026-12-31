@@ -2,13 +2,15 @@
  * Real Electron windows (hidden) on disposable profiles. Run: node tests/file-conflicts.mjs [part …] (needs dist-cli/page).
  */
 import assert from 'node:assert/strict';
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer as netServer } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
-import { createServer } from 'vite';
+import { promisify } from 'node:util';
+import { build, preview } from 'vite';
 import { readDeck, saveDeck } from '../cli/lib/files.mjs';
 import { testElectronEnv } from './electron-env.mjs';
 import { makeTempDir } from './tmp-utils.mjs';
@@ -20,8 +22,18 @@ const freePort = async () => { const p = netServer(); await new Promise((r) => {
 const cli = (...args) => new Promise((resolve) => { execFile(process.execPath, [path.join(root, 'cli/mslides.mjs'), ...args, '--json'], { encoding: 'utf8', maxBuffer: 1 << 28 }, (_e, out) => resolve(JSON.parse(out))); });
 
 const vitePort = await freePort(), url = `http://127.0.0.1:${vitePort}`;
-const server = await createServer({ root, configLoader: 'runner', cacheDir: path.join(top, 'vite'), logLevel: 'error', server: { host: '127.0.0.1', port: vitePort, strictPort: true, hmr: false, watch: null } });
-await server.listen();
+// The page is built once, like the page of the packaged app. This test starts more than thirty apps, often three at a time, and from the
+// development server each of them would load some two hundred files one by one: too much for the three processors of a CI machine.
+const page = path.join(top, 'page'), modules = { persist: 'persistence', watch: 'fileWatch', kept: 'keptWork' };
+const exposed = { name: 'expose', transform: (code, id) => (id === path.join(root, 'src/main.tsx') ? `${code}\n${Object.entries(modules).map(([k, m]) => `import * as test_${k} from './store/${m}';`).join('')}\nObject.assign(window, { store: useStore, ${Object.keys(modules).map((k) => `${k}: test_${k}`).join(', ')} });` : undefined) };
+await build({ root, configLoader: 'runner', logLevel: 'error', plugins: [exposed], build: { outDir: page, emptyOutDir: true } });
+const server = await preview({ root, configLoader: 'runner', logLevel: 'error', build: { outDir: page }, preview: { host: '127.0.0.1', port: vitePort, strictPort: true } });
+
+/** Tidying up after a part. What goes wrong here is a failure of its own and never takes the place of what went wrong before. */
+let bad = 0;
+const tidy = async (what, fn) => { try { await fn(); } catch (e) { bad++; console.log(`FAIL tidying up: ${what}\n${e.stack}`); } };
+/** This process also serves the pages of the apps: as long as a command runs here with execFileSync, no app can load anything. */
+const command = async (file, ...args) => { try { return (await promisify(execFile)(file, args, { encoding: 'utf8' })).stdout; } catch (e) { throw new Error(`${file} ${args.join(' ')}: ${e.code} ${e.stdout}${e.stderr}`); } };
 
 /** One MathSlides with a profile of its own. Several of them are what several windows would be: the app itself has only one. */
 async function app(name, profile = path.join(top, `profile-${name}`)) {
@@ -34,17 +46,24 @@ async function app(name, profile = path.join(top, `profile-${name}`)) {
   const js = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const self = {
     js, send, errors,
-    async start(...files) {
+    async start(...files) { try { return await self.launch(...files); } catch (e) { const seen = await self.state(); await tidy('an app that did not start', () => self.quit()); throw new Error(`${e.message}: ${seen}`, { cause: e }); } },
+    async launch(...files) {
       const port = await freePort();
       child = spawn(require('electron'), [wrapper, ...files, `--remote-debugging-port=${port}`], { cwd: root, env: testElectronEnv({ ELECTRON_DEV_URL: url }), stdio: 'ignore' });
       const target = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'), 'window');
       socket = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => { socket.addEventListener('open', r, { once: true }); });
       socket.addEventListener('message', (e) => { const d = JSON.parse(e.data), p = pending.get(d.id); if (p) { pending.delete(d.id); if (d.error) p.reject(Error(d.error.message)); else p.resolve(d.result); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description ?? 'error'); });
       await send('Runtime.enable');
-      const ready = () => js(`(async () => { if (!document.querySelector('.propsbar')) return false; window.store = (await import('/src/store/store.ts')).useStore; window.persist = await import('/src/store/persistence.ts'); window.watch = await import('/src/store/fileWatch.ts'); window.kept = await import('/src/store/keptWork.ts');
-        window.toasts ??= (() => { const l = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('toast')) l.push(n.textContent); }).observe(document.body, { childList: true }); return l; })(); return true; })()`);
-      await until(async () => { if (!await ready()) return false; await pause(900); return ready(); }, 'the app is there'); // the development server may load the page a second time
+      await until(() => js(`(() => { if (!window.store || !document.querySelector('.propsbar')) return false;
+        window.toasts ??= (() => { const l = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('toast')) l.push(n.textContent); }).observe(document.body, { childList: true }); return l; })(); return true; })()`), 'the app is there');
       return self;
+    },
+    /** Why does an app not get ready? What its page shows, and whether the computer or this process is overloaded. */
+    async state() {
+      const limit = (p) => Promise.race([p.catch((e) => e.message), pause(3000).then(() => 'no answer in 3 s')]), since = Date.now(), ms = async (p) => { await p; return Date.now() - since; };
+      const [page, serving, late] = await Promise.all([socket?.readyState === 1 ? limit(js(`JSON.stringify({ state: document.readyState, files: performance.getEntriesByType('resource').length, slowest: performance.getEntriesByType('resource').sort((a, b) => b.duration - a.duration).slice(0, 3).map((e) => [e.name.split('/').at(-1), Math.round(e.startTime), Math.round(e.requestStart), Math.round(e.responseEnd)]), text: document.body?.innerText.slice(0, 200) })`)) : 'not connected', ms(limit(fetch(url))), ms(pause(100))]);
+      const all = await command('ps', 'ax', '-o', 'pid,ppid,pcpu,rss,etime,command').catch((e) => e.message);
+      return `page ${page}; a file of the page took ${serving} ms, a pause of 100 ms took ${late} ms; load ${os.loadavg().map((n) => n.toFixed(1))} on ${os.cpus().length} processors, ${Math.round(os.freemem() / 1e6)} MB free, child ${child?.exitCode ?? child?.signalCode ?? 'runs'}\n${all.split('\n').filter((l) => l.includes('Electron.app') || Number(l.trim().split(/\s+/)[2]) > 20).map((l) => l.slice(0, 170)).join('\n')}`;
     },
     async quit(signal = 'SIGTERM') { socket?.close(); if (child?.exitCode === null && !child.signalCode) { child.kill(signal); await new Promise((r) => { child.once('exit', r); }); } },
     open: (file) => fs.writeFileSync(order, file),
@@ -76,8 +95,8 @@ const fresh = (name = `talk-${++count}`) => { const dir = path.join(top, name); 
 const onDisk = (file) => JSON.parse(fs.readFileSync(file, 'utf8')).deck, sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex'), beside = (file) => fs.readdirSync(path.dirname(file)).sort();
 /** An AI edits the file with `mslides`, the way the guide tells it to. */
 let nth = 0;
-async function ai(file, notes, slide = 1) {
-  const s = onDisk(file).slides[slide], ops = path.join(top, `ai-${++nth}.json`), shown = await cli('show', file, s.id);
+async function ai(file, notes, slide = 1, read = null) {
+  const s = onDisk(file).slides[slide], ops = path.join(top, `ai-${++nth}.json`), shown = read ?? await cli('show', file, s.id);
   fs.writeFileSync(ops, JSON.stringify({ base: { [s.id]: shown.slides[0].base }, ops: [{ op: 'setNotes', slide: s.id, notes }] }));
   return cli('apply', file, ops, '--in-place', '--no-backup');
 }
@@ -108,7 +127,7 @@ part('ordinary work', async () => {
     const link = path.join(path.dirname(file), 'link.mslides'); fs.symlinkSync(file, link); a.open(link); await until(async () => (await a.js('store.getState().fileHandle.name')) === 'link.mslides', 'link'); await a.note(1, 'through the link'); await a.save();
     assert.ok(fs.lstatSync(link).isSymbolicLink()); assert.equal(onDisk(file).slides[1].notes, 'through the link');
     assert.deepEqual(a.errors, []);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('an AI edits the open file', async () => {
@@ -128,7 +147,7 @@ part('an AI edits the open file', async () => {
     await ai(file, 'third'); await a.look(); assert.ok(await a.notice(), 'a new version is a new notice');
     const before = sha(file); await a.save(); assert.equal(await a.choice(), 'save-as load overwrite cancel'); assert.equal(sha(file), before, 'nothing was written');
     await a.press('load'); await until(async () => (await a.notes())[1] === 'third', 'loaded from the window'); assert.deepEqual(a.errors, []);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('both sides change', async () => {
@@ -155,7 +174,7 @@ part('both sides change', async () => {
     await a.settled(); await a.quit(); await a.start(); kept = await a.recovery(); assert.equal(kept.filter((r) => r.conflict).length, 1); assert.ok(kept.filter((r) => !r.conflict).length <= 3);
     await a.list(); await a.row(kept.find((r) => r.conflict).sha, 'open'); await until(async () => (await a.notes())[2] === 'my work 1', 'my first work is back'); assert.equal(await a.js('store.getState().fileHandle'), null, 'without a file, so it cannot hit the other side'); assert.notEqual(await a.js('store.getState().deck.id'), onDisk(file).id, 'a presentation of its own');
     assert.deepEqual(a.errors, []);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('the moment of saving', async () => {
@@ -185,7 +204,7 @@ part('the moment of saving', async () => {
     // broken by another program, then repaired
     const good = fs.readFileSync(file, 'utf8'); fs.writeFileSync(file, good.slice(0, 500)); await a.look(); await a.look(); await quiet(a, 'perhaps it is just being written'); await until(() => a.notice(), 'broken'); assert.match(await a.notice(), /읽을 수 없습니다/); await a.note(0, 'x'); await a.save(); assert.equal(await a.choice(), 'save-as overwrite cancel', 'nothing to load');
     await a.press('cancel'); fs.writeFileSync(file, good); await a.look(); await quiet(a, 'repaired'); await a.save(); assert.equal(onDisk(file).slides[0].notes, 'x'); assert.deepEqual(a.errors, []);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('both at the same time', async () => {
@@ -199,6 +218,7 @@ part('both at the same time', async () => {
       try { saveDeck(file, data, { expected: base, keep: false }); written++; } catch (e) { assert.ok(['changed-while-working', 'locked'].includes(e.code), e.code); refused++; }
       await pause(Math.random() * 160);
     } })();
+    others.catch(() => { run = false; }); // reported below, by `await others`; without this it would end the whole test and leave the apps running
     for (let i = 1; i <= 80; i++) {
       await a.note(0, `app ${i}`); await a.save();
       if (await a.choice()) { asked++; await a.press('load'); await until(async () => !(await a.choice()), 'loaded'); const [kept] = (await a.recovery()).filter((r) => r.conflict); assert.equal(kept.notes[0], `app ${i}`, 'my side is kept every time'); } else saves++;
@@ -206,7 +226,7 @@ part('both at the same time', async () => {
     run = false; await others; assert.equal(Number(onDisk(file).slides[1].notes), written, 'nothing of the other side was lost'); assert.ok(saves > 5 && asked > 5 && written > 10, `${saves} saved, ${asked} asked, ${written} by the other side`);
     const real = await ai(file, 'and mslides itself'); assert.ok(real.ok); await a.save(); assert.ok(await a.choice());
     assert.deepEqual(beside(file), [path.basename(file)]); assert.deepEqual(a.errors, []); return `${saves} saved, ${asked} asked, the other side: ${written} saved, ${refused} refused`;
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('restart', async () => {
@@ -221,7 +241,7 @@ part('restart', async () => {
     await a.settled(); const forget = `new Promise((res) => { const o = indexedDB.open('keyval-store'); o.onsuccess = () => { const s = o.result.transaction('keyval', 'readwrite').objectStore('keyval'), g = s.get('file:v1'); g.onsuccess = () => { const { known, ...old } = g.result; s.put(old, 'file:v1').onsuccess = () => res(!!known); }; }; })`;
     assert.equal(await a.js(forget), true); await a.quit(); await a.start(); await a.look(); await quiet(a, 'after the update'); await a.save(); await quiet(a, 'same content'); const n = (await a.recovery()).length;
     assert.equal(await a.js(forget), true); await a.quit(); await ai(file, 'unknown to 1.5.0'); await a.start(); await a.note(0, 'first save after the update'); await a.save(); await quiet(a, 'saved'); assert.equal(onDisk(file).slides[0].notes, 'first save after the update'); const kept = await a.recovery(); assert.equal(kept.length, n + 1); assert.equal(kept[0].notes[1], 'unknown to 1.5.0'); assert.deepEqual(a.errors, []);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('deleted, moved and renamed', async () => {
@@ -237,7 +257,29 @@ part('deleted, moved and renamed', async () => {
     // a folder that cannot be written
     const locked = fresh(); a.open(locked); await until(async () => (await a.js('store.getState().fileHandle.name')) === path.basename(locked), 'opened'); fs.chmodSync(path.dirname(locked), 0o555); try { const was = sha(locked); await a.note(0, 'no place'); await a.js('picks = 0'); await a.save(); assert.equal(await a.js('picks'), 1); assert.equal(sha(locked), was); } finally { fs.chmodSync(path.dirname(locked), 0o755); }
     assert.deepEqual(a.errors, []);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
+});
+
+part('several programs at the same time', async () => {
+  // Three programs with the saving code of `mslides` count together on one slide, and the app saves as often as it can.
+  const file = fresh(), a = await (await app('several')).start(file);
+  try {
+    await until(async () => (await a.title()) === 'Shared talk', 'opened');
+    let run = true, asked = 0, saves = 0;
+    const others = Promise.all([1, 2, 3].map(async () => JSON.parse(await command(process.execPath, path.join(root, 'tests/file-lock.mjs'), 'saver', file, '1', '8000', '400')))).finally(() => { run = false; });
+    others.catch(() => {}); // reported below, by `await others`
+    for (let i = 1; run; i++) {
+      await a.note(0, `app ${i}`); await a.save();
+      if (await a.choice()) { asked++; await a.press('load'); await until(async () => !(await a.choice()), 'loaded'); const [kept] = (await a.kept()).items; assert.equal(kept.notes[0], `app ${i}`, 'my side is kept every time'); } else saves++;
+    }
+    const results = await others, written = results.reduce((n, r) => n + r.saved, 0), reasons = [...new Set(results.flatMap((r) => Object.keys(r.refused)))];
+    assert.equal(Number(onDisk(file).slides[1].notes), written, 'every save that was reported is in the file'); assert.deepEqual(reasons.filter((r) => !['changed-while-working', 'locked'].includes(r)), []);
+    assert.ok(saves > 5 && asked > 5 && results.every((r) => r.saved > 5), `${saves} saved, ${asked} asked, ${written} by the others`); assert.equal((await a.kept()).items.length, asked, 'one copy for each conflict, none missing, none twice');
+    // three real `mslides` with the same version at the same time: one saves, the others are refused, and the app asks
+    const read = await cli('show', file, onDisk(file).slides[2].id), real = await Promise.all(['one', 'two', 'three'].map((t) => ai(file, t, 2, read))), won = real.findIndex((r) => r.ok); assert.equal(real.filter((r) => r.ok).length, 1, JSON.stringify(real)); assert.equal(onDisk(file).slides[2].notes, ['one', 'two', 'three'][won]);
+    assert.ok(real.filter((r) => !r.ok).every((r) => ['changed-while-working', 'changed-since-read', 'locked'].includes(r.errors[0].code)), JSON.stringify(real)); await a.note(0, 'last'); await a.save(); assert.ok(await a.choice());
+    assert.deepEqual(beside(file), [path.basename(file)]); assert.deepEqual(a.errors, []); return `the app: ${saves} saved, ${asked} asked; the others: ${written} saved, refused: ${reasons.join(', ') || 'none'}`;
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('two windows with one file', async () => {
@@ -253,7 +295,7 @@ part('two windows with one file', async () => {
     await a.note(0, 'unsaved here'); await a.toasts(); a.open(file); await until(async () => (await a.toasts()).some((t) => t.includes('이미 열려 있는 파일입니다')), 'said so'); assert.equal((await a.notes())[0], 'unsaved here', 'v1.5.0 replaced it'); assert.deepEqual(await a.recovery(), []);
     await a.js(`document.querySelector('.toast button').click()`); await until(async () => (await a.notes())[0] === 'first', 'back to the file on request'); assert.equal((await a.recovery())[0].notes[0], 'unsaved here');
     await a.note(0, 'unsaved 2'); await ai(file, 'AI'); a.open(file); await until(() => a.choice(), 'both changed'); await a.press('load'); await until(async () => (await a.notes())[1] === 'AI', 'loaded'); assert.deepEqual([...a.errors, ...b.errors], []);
-  } finally { await Promise.all([a.quit(), b.quit()]); }
+  } finally { await tidy('the first app', () => a.quit()); await tidy('the second app', () => b.quit()); }
 });
 
 part('files of the file dialog', async () => {
@@ -272,16 +314,27 @@ part('files of the file dialog', async () => {
     // a picture whose id another program used for another picture: both sides keep their own
     await a.quit(); await a.start(); await prepare(); await put(text); await a.js('persist.openProject()'); await a.note(0, 'with my picture'); const d = JSON.parse(text), [pic] = Object.keys(d.assets), mine = d.assets[pic].dataUrl; d.assets[pic].dataUrl = `${mine.slice(0, -8)}AAAAAAA=`; await put(JSON.stringify(d)); await a.look(); await a.press('load-notice'); await until(() => a.choice(), 'asked'); await a.press('load'); await until(async () => !(await a.choice()), 'loaded');
     const url = (n) => a.js(`(() => { const s = store.getState(), e = s.deck.slides[2].elements.find((x) => x.type === 'image'); return s.assets[e.assetId].dataUrl; })()`); assert.equal(await url(), d.assets[pic].dataUrl); await a.js('kept.listKept().then(({ items }) => persist.openKept(items[0].sha))'); assert.equal((await a.notes())[0], 'with my picture'); assert.equal(await url(), mine);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 /** A small disk of its own that can be filled to the last byte (macOS). */
-function smallDisk(name, mb) {
+async function smallDisk(name, mb) {
   const image = path.join(top, `${name}.dmg`), at = path.join(top, `disk-${name}`), filler = path.join(at, 'filler');
-  execFileSync('hdiutil', ['create', '-quiet', '-size', `${mb}m`, '-fs', 'HFS+', '-volname', name, image]); execFileSync('hdiutil', ['attach', '-quiet', '-nobrowse', '-mountpoint', at, image]);
+  await command('hdiutil', 'create', '-quiet', '-size', `${mb}m`, '-fs', 'HFS+', '-volname', name, image); const device = (await command('hdiutil', 'attach', '-nobrowse', '-mountpoint', at, image)).match(/\/dev\/disk\d+/)[0];
   return {
-    at, free: () => fs.rmSync(filler), detach: () => execFileSync('hdiutil', ['detach', '-quiet', '-force', at]),
-    fill() { const fd = fs.openSync(filler, 'a'); for (const size of [1 << 20, 65536, 4096, 512]) { try { for (;;) fs.writeSync(fd, Buffer.alloc(size, 1)); } catch (e) { assert.equal(e.code, 'ENOSPC'); } } fs.closeSync(fd); },
+    at, free: () => fs.rmSync(filler),
+    async detach() {
+      // No process of ours may use the disk any more. The helpers of an app end a moment after the app; whoever stays is named and fails the test.
+      const users = () => command('lsof', '-F', 'pcn', '+f', '--', at).catch(() => ''); await until(async () => !await users(), 'nobody uses the disk').catch(async (e) => { throw new Error(`${e.message}: ${await users()}`); });
+      await command('umount', at);
+      // The volume is gone. The empty device is often still open in a service of macOS (storagekitd, seen on CI with nothing but hdiutil running),
+      // and only then hdiutil may be asked again. Any other answer is a failure.
+      const since = Date.now(); let asked = 0, other;
+      await until(async () => { asked++; try { await command('hdiutil', 'detach', device); } catch (e) { if (/ 16 .*Resource busy/s.test(e.message)) throw e; other = e; } return true; }, `${device} is given back`);
+      if (other) throw other;
+      if (asked > 1) console.log(`note: macOS kept the empty disk ${name} for ${Date.now() - since} ms`);
+    },
+    async fill() { const f = await fs.promises.open(filler, 'a'); for (const size of [1 << 20, 65536, 4096, 512]) { try { for (;;) await f.write(Buffer.alloc(size, 1)); } catch (e) { assert.equal(e.code, 'ENOSPC'); } } await f.close(); },
   };
 }
 const rawKept = (a) => a.js(`new Promise((res) => { const o = indexedDB.open('mathslides-kept'); o.onsuccess = () => { const g = o.result.transaction('kept').objectStore('kept').getAllKeys(); g.onsuccess = () => { o.result.close(); res(g.result.map((k) => k.split(':')[0]).sort().join(' ')); }; }; })`);
@@ -308,7 +361,7 @@ part('kept without a limit', async () => {
     await a.js(`window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('rescued.mslides', { create: true })`); await a.save(); k = await a.kept(); assert.deepEqual(k.items.at(-1).saved, { name: 'rescued.mslides', same: true }); assert.equal(k.items.length, 7, 'still only the user deletes');
     const other = k.items[0]; await a.js(`persist.openKept('${other.sha}')`); await a.note(0, 'more'); await a.js('persist.saveProject(true)'); assert.equal((await a.kept()).items[0].saved.same, false, 'saved after an edit: the list says that it is not the same');
     assert.deepEqual(a.errors, []);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('the list of kept work', async () => {
@@ -335,32 +388,32 @@ part('the list of kept work', async () => {
     assert.match(await text(), /보관한 내용이 없습니다/); assert.equal(await rawKept(a), ''); await a.js(`document.querySelector('.kept-work [data-act="close"]').click()`); await a.settled(); await a.quit(); await a.start();
     const pic = () => a.js(`(() => { const s = store.getState(), e = s.deck.slides[2].elements.find((x) => x.type === 'image'); return !!s.assets[e.assetId]?.dataUrl; })()`); assert.equal((await a.notes())[2], 'second'); assert.ok(await pic(), 'the open presentation has its picture after a restart'); await a.js('persist.restoreRecovered()'); assert.ok(await pic(), 'the one in 직전 작업 복구 too'); a.open(file); await until(async () => (await a.js('store.getState().fileHandle?.name')) === path.basename(file), 'file'); assert.ok(await pic(), 'and the file');
     assert.deepEqual(a.errors, []);
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
 part('no space for the copy', async () => {
   if (process.platform !== 'darwin') return 'skipped: needs a disk image of macOS';
-  const file = fresh(), home = smallDisk('home', 120), a = await app('full', path.join(home.at, 'profile')), text = fs.readFileSync(made, 'utf8');
+  const file = fresh(), home = await smallDisk('home', 120), a = await app('full', path.join(home.at, 'profile')), text = fs.readFileSync(made, 'utf8');
   try {
     await a.start(file); // the storage of the app is full: neither side is replaced, and the choice stays open
     await until(async () => (await a.title()) === 'Shared talk', 'opened'); await clash(a, file, 'kept before', 'AI 1'); await a.note(2, 'mine'); await a.settled(); await ai(file, 'AI 2'); await a.save(); await a.toasts(); const disk = sha(file);
-    home.fill(); await a.press('load'); await until(async () => (await a.toasts()).some((t) => t.includes('내 작업을 보관하지 못해 불러오기를 멈췄습니다')), 'told'); assert.ok(await a.choice(), 'the choice is still there'); if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, 'full.png'), Buffer.from((await a.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await home.fill(); await a.press('load'); await until(async () => (await a.toasts()).some((t) => t.includes('내 작업을 보관하지 못해 불러오기를 멈췄습니다')), 'told'); assert.ok(await a.choice(), 'the choice is still there'); if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, 'full.png'), Buffer.from((await a.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     assert.equal((await a.notes())[2], 'mine'); assert.equal((await a.notes())[1], 'AI 1'); assert.equal(sha(file), disk);
     await a.js(`document.querySelector('.kept-work') ?? watch.useFileState.setState({ list: true })`); await until(async () => (await a.toasts()).some((t) => t.includes('보관한 내용을 지금 읽을 수 없습니다')) || a.js(`!!document.querySelector('.kept-work li')`), 'the list says so, or can be read'); await a.js('watch.useFileState.setState({ list: false })');
     home.free(); await until(() => a.kept(), 'readable again without a restart'); assert.equal((await a.kept()).items.length, 1, 'what was kept before is still there'); assert.equal(await rawKept(a), 'image work', 'no half copy');
     await a.press('load'); await until(async () => (await a.notes())[1] === 'AI 2', 'works again with space'); assert.deepEqual((await a.kept()).items.map((k) => k.notes[2]), ['mine', 'kept before']);
     // the same for overwriting a file of the file dialog, whose old version goes to the same place
     await a.js(`window.handle = async () => (await navigator.storage.getDirectory()).getFileHandle('picked.mslides', { create: true }); window.showOpenFilePicker = async () => [await handle()]; 0`); const put = (t) => a.js(`(async () => { const w = await (await handle()).createWritable(); await w.write(${JSON.stringify(t)}); await w.close(); })()`), d = JSON.parse(text); await put(text); await a.js('persist.openProject()'); d.deck.slides[1].notes = 'T'; await put(JSON.stringify(d)); await a.note(0, 'over'); await a.settled(); await a.save(); await a.toasts();
-    home.fill(); await a.press('overwrite'); await until(async () => (await a.toasts()).some((t) => t.includes('파일의 이전 내용을 보관하지 못해 덮어쓰기를 멈췄습니다')), 'told'); assert.ok(await a.choice()); assert.equal(await a.js('handle().then((h) => h.getFile()).then((f) => f.text())'), JSON.stringify(d), 'the file is as it was'); home.free(); await a.press('overwrite'); await until(async () => !(await a.choice()), 'works again'); assert.equal((await a.kept()).items[0].notes[1], 'T'); assert.equal((await a.kept()).items[0].side, 'file');
+    await home.fill(); await a.press('overwrite'); await until(async () => (await a.toasts()).some((t) => t.includes('파일의 이전 내용을 보관하지 못해 덮어쓰기를 멈췄습니다')), 'told'); assert.ok(await a.choice()); assert.equal(await a.js('handle().then((h) => h.getFile()).then((f) => f.text())'), JSON.stringify(d), 'the file is as it was'); home.free(); await a.press('overwrite'); await until(async () => !(await a.choice()), 'works again'); assert.equal((await a.kept()).items[0].notes[1], 'T'); assert.equal((await a.kept()).items[0].side, 'file');
     // the disk of the file is full
-    const disk2 = smallDisk('files', 8), { at } = disk2;
+    const disk2 = await smallDisk('files', 8), { at } = disk2;
     try {
       const f = path.join(at, 'talk.mslides'); fs.copyFileSync(made, f); a.open(f); await until(async () => (await a.js('store.getState().fileHandle?.nativePath ?? ""')).includes('disk-files'), 'opened'); const t = JSON.parse(text); t.deck.slides[1].notes = 'theirs'; fs.writeFileSync(f, JSON.stringify(t)); await a.note(0, 'mine'); await a.save(); assert.ok(await a.choice());
-      disk2.fill(); await a.toasts(); await a.press('overwrite'); await until(async () => (await a.toasts()).some((x) => x.includes('덮어쓰기를 멈췄습니다')), 'told'); assert.ok(await a.choice()); assert.equal(fs.readFileSync(f, 'utf8'), JSON.stringify(t), 'the file is as it was'); assert.deepEqual(fs.readdirSync(at).filter((n) => !n.startsWith('.')).sort(), ['filler', 'talk.mslides'], 'no half files');
+      await disk2.fill(); await a.toasts(); await a.press('overwrite'); await until(async () => (await a.toasts()).some((x) => x.includes('덮어쓰기를 멈췄습니다')), 'told'); assert.ok(await a.choice()); assert.equal(fs.readFileSync(f, 'utf8'), JSON.stringify(t), 'the file is as it was'); assert.deepEqual(fs.readdirSync(at).filter((n) => !n.startsWith('.')).sort(), ['filler', 'talk.mslides'], 'no half files');
       disk2.free(); await a.press('overwrite'); await until(async () => !(await a.choice()), 'works again'); assert.equal(onDisk(f).slides[0].notes, 'mine'); assert.equal(onDisk(path.join(at, 'talk.backup-1.mslides')).slides[1].notes, 'theirs');
-    } finally { disk2.detach(); }
+    } finally { await tidy('the disk of the file', () => disk2.detach()); }
     const all = (await a.kept()).items.length; await a.quit(); await a.start(); assert.equal((await a.kept()).items.length, all, 'nothing is damaged after a restart');
-  } finally { await a.quit(); home.detach(); }
+  } finally { await tidy('the app', () => a.quit()); await tidy('the disk of the app', () => home.detach()); }
 });
 
 part('a file on the disk from the dialog', async () => {
@@ -376,10 +429,9 @@ part('a file on the disk from the dialog', async () => {
     await a.start(); const allowed = await a.js(`store.getState().fileHandle.queryPermission({ mode: 'read' })`); for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, x: 700, y: 870 }); await until(() => a.notice(), 'noticed with the first click'); await a.note(1, 'mine 3'); await a.save(); assert.equal(await a.choice(), 'save-as load overwrite cancel', 'at the latest the save asks'); assert.equal(onDisk(file).slides[1].notes, 'AI 2');
     await a.press('load'); await until(async () => (await a.notes())[1] === 'AI 2', 'loaded'); fs.renameSync(file, `${file}.away`); await until(async () => /삭제되었거나/.test(await a.notice()), 'missing'); assert.deepEqual(a.errors, []);
     return `after a restart reading is "${allowed}" until the first click`;
-  } finally { await a.quit(); }
+  } finally { await tidy('the app', () => a.quit()); }
 });
 
-let bad = 0;
 try {
   const lanes = [[], [], []]; parts.forEach((p, i) => lanes[i % 3].push(p));
   await Promise.all(lanes.map(async (lane) => { for (const { name, fn } of lane) { const t = Date.now(); try { const more = await fn(); console.log(`PASS ${name} (${((Date.now() - t) / 1000).toFixed(0)} s)${more ? `: ${more}` : ''}`); } catch (e) { bad++; console.log(`FAIL ${name}\n${e.stack.split('\n').slice(0, 12).join('\n')}`); } } }));

@@ -45,7 +45,7 @@ Tests create their temporary folders (Electron profile, Vite cache, screenshots/
 | Test passes, fails an assertion, or throws | Its folders are removed on exit. A failure prints the error first, then a note on how to keep the folders. |
 | `MATHSLIDES_KEEP_TMP=1 node tests/<test>.mjs` | Nothing is removed and the kept paths are printed, for debugging a failure. |
 | `MATHSLIDES_TEST_OUTPUT=<dir>` | That folder is yours: it is never tracked or removed. |
-| Ctrl-C (SIGINT) / SIGTERM | The test's own child processes (the Electron app) are stopped, then its folders are removed. |
+| The process ends in any of these ways, or by Ctrl-C (SIGINT) / SIGTERM | The test's own child processes that still run (the Electron app after a failure) are stopped first, then its folders are removed. |
 | `kill -9`, a crash of the machine, an out-of-memory kill | **Not cleaned up.** No code can run after SIGKILL, so those folders stay behind (and a stray Electron may keep running). |
 
 Before every delete the path is re-checked: a real directory (not a symlink) owned by you, directly inside the temp dir, named `mathslides-*`. `tests/tmp-cleanup.mjs` (part of `npm test`) checks this policy in sandboxed child processes. Leftovers from an interrupted run can be listed with `ls -d "$TMPDIR"mathslides-*`; make sure no test or app is running, then remove the ones you recognise individually.
@@ -80,7 +80,7 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 - `npm run cli:data` also writes the generated files. Tests fail when they do not match the code: after a change of the file format or of the layouts, run it and commit the result.
 - `npm run cli:typecheck` checks `cli/engine`.
 - A new layout also needs a sentence in `cli/build/layouts-doc.mjs`.
-- Tests: `tests/cli-model.mjs` (no Electron), `tests/cli-edit.mjs` (the command with the real engine), `tests/cli-gui.mjs` (one deck edited by `mslides`, the app, and `mslides` again), `tests/file-conflicts.mjs` (a file that is open in the app and changed by `mslides` or another MathSlides; takes names of parts as arguments).
+- Tests: `tests/cli-model.mjs` (no Electron), `tests/file-lock.mjs` (the lock of a file that is being saved, no Electron), `tests/cli-edit.mjs` (the command with the real engine), `tests/cli-gui.mjs` (one deck edited by `mslides`, the app, and `mslides` again), `tests/file-conflicts.mjs` (a file that is open in the app and changed by `mslides` or another MathSlides; takes names of parts as arguments).
 
 ### Archives (`mslides publish`, `mslides site`)
 
@@ -111,6 +111,8 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 - **Nothing is tried again automatically.** A failure is a failure: find the reason. Only a part that got no machine from GitHub (cancelled with 0 steps) may be started again with `gh run rerun <id> --failed`.
 - **What counts as passed before** (`scripts/ci-reuse.mjs`): the same SHA, this workflow and repository, the job "Full tests" green in a first attempt, not older than 7 days. Any doubt runs the tests. A commit on top, even of documents, is another SHA.
 - `npm test` on one computer works as before.
+- **Cost** (documentation of GitHub, read 2027-01-01): standard runners, `macos-latest` too, are [free and unlimited for public repositories](https://docs.github.com/en/actions/reference/runners/github-hosted-runners); larger runners are not. At most [5 macOS jobs](https://docs.github.com/en/actions/reference/limits) run at once on the plans Free, Pro and Team. In a private repository each job would be rounded up to whole minutes, macOS at [$0.062 a minute](https://docs.github.com/en/billing/reference/actions-runner-pricing).
+- **Three Macs for now.** After about ten ordinary runs, compare waiting time, total time and machine time, and choose one, two or three. No runs only for measuring.
 
 ## Releases (maintainers)
 
