@@ -13,7 +13,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** Files in tests/ that are parts of other tests. Everything else there has to be in `npm test`. */
-const HELPERS = ['electron-env.mjs', 'site-deck.mjs', 'site-view.cjs', 'tmp-utils.mjs'];
+const HELPERS = ['cli-command.mjs', 'electron-env.mjs', 'site-deck.mjs', 'site-view.cjs', 'tmp-utils.mjs'];
 
 /** Needs no Electron and no macOS. */
 const QUICK = ['tmp-cleanup', 'current-slide', 'layout-engine', 'layout-compat', 'layout-remap', 'slide-split', 'typography', 'design-tokens', 'block-line-size', 'line-snap', 'user-prefs-model', 'link-url', 'image-radius-model', 'quick-draw-model', 'table-model', 'math-leaf-color', 'config-model', 'cli-model', 'file-lock'].map((t) => `node tests/${t}.mjs`);

@@ -6,13 +6,14 @@ import path from 'node:path';
 import { layoutsDoc } from '../cli/build/layouts-doc.mjs';
 import { engine } from '../cli/lib/engine.mjs';
 import { baseOf } from '../cli/lib/files.mjs';
+import { mslides, mslidesEnv } from './cli-command.mjs';
 import { makeTempDir } from './tmp-utils.mjs';
 
 const root = path.join(import.meta.dirname, '..'), dir = makeTempDir('mathslides-cli-edit-'), at = (f) => path.join(dir, f);
 /** Runs mslides with --json; `during` runs while it works. */
 function cli(args, { input, during } = {}) {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, [path.join(root, 'cli/mslides.mjs'), ...args, '--json'], { cwd: dir });
+    const p = spawn(...mslides(...args, '--json'), { cwd: dir, env: mslidesEnv() });
     let out = '', err = '';
     p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
     p.stdin.end(input ?? '');
@@ -105,7 +106,7 @@ assert.deepEqual((await good(['outline', 'old.mslides'])).slides.map((s) => s.ti
   await refused(['apply', 'shared.mslides', ops([{ op: 'setNotes', slide: 'one', notes: 'mine' }], base), '--in-place'], 'changed-while-working', { during: () => setTimeout(() => fs.writeFileSync(at('shared.mslides'), theirs), 500) });
   assert.equal(fs.readFileSync(at('shared.mslides'), 'utf8'), theirs); assert.deepEqual(files(), before);
   // killed in the middle of the work: the file is whole and the next edit works
-  await new Promise((resolve) => { const k = spawn(process.execPath, [path.join(root, 'cli/mslides.mjs'), 'apply', at('shared.mslides'), at(ops([{ op: 'setNotes', slide: 'one', notes: 'mine' }], base)), '--in-place'], { stdio: 'ignore' }); setTimeout(() => k.kill('SIGKILL'), 400); k.on('close', resolve); });
+  await new Promise((resolve) => { const k = spawn(...mslides('apply', at('shared.mslides'), at(ops([{ op: 'setNotes', slide: 'one', notes: 'mine' }], base)), '--in-place'), { stdio: 'ignore', env: mslidesEnv() }); setTimeout(() => k.kill('SIGKILL'), 400); k.on('close', resolve); });
   assert.equal(fs.readFileSync(at('shared.mslides'), 'utf8'), theirs);
   await good(['apply', 'shared.mslides', ops([{ op: 'setNotes', slide: 'one', notes: 'mine' }], base), '--in-place']);
 }

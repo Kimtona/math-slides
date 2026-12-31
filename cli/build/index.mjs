@@ -1,9 +1,9 @@
 /**
- * npm run cli:build   builds dist-cli: a folder that runs on its own. Its only dependency is Electron, so it can become an npm
- *                     package or be put into the app later. The app build (dist) is not involved.
+ * npm run cli:build   builds dist-cli: a folder that runs on its own. Its only dependency is Electron, and the app
+ *                     brings that along: build/afterPack.cjs puts the folder into it. The app build (dist) is not involved.
  * npm run cli:data    also writes what is generated from the code of the app: cli/data and docs/ai/LAYOUTS.md.
  */
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -12,6 +12,7 @@ import { layoutsDoc } from './layouts-doc.mjs';
 import { makeSchema } from './schema.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), at = (...p) => path.join(root, ...p);
+rmSync(at('dist-cli'), { recursive: true, force: true }); // it goes into the app as a whole: nothing old may stay in it
 const pretty = (x) => `${JSON.stringify(x, null, 1)}\n`;
 
 await build({ configFile: at('cli/engine/vite.config.ts'), logLevel: 'warn' });

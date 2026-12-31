@@ -8,12 +8,13 @@ import { inspect } from '../cli/lib/privacy.mjs';
 import { preview } from '../cli/lib/preview.mjs';
 import { changeSite, listFiles, openSite } from '../cli/lib/site.mjs';
 import { doc, p, png, t, testDeck, text } from './site-deck.mjs';
+import { mslides, mslidesEnv } from './cli-command.mjs';
 import { makeTempDir } from './tmp-utils.mjs';
 
 const root = path.join(import.meta.dirname, '..'), dir = makeTempDir('mathslides-cli-site-'), at = (...f) => path.join(dir, ...f), site = at('site'), pub = (...f) => path.join(site, 'public', ...f);
 function cli(...args) {
   return new Promise((resolve) => {
-    const c = spawn(process.execPath, [path.join(root, 'cli/mslides.mjs'), ...args, '--json'], { cwd: dir, env: { ...process.env, MSLIDES_SITE: site, GIT_AUTHOR_NAME: 'SECRET Person', GIT_AUTHOR_EMAIL: 'SECRET@example.org' } });
+    const c = spawn(...mslides(...args, '--json'), { cwd: dir, env: mslidesEnv({ MSLIDES_SITE: site, GIT_AUTHOR_NAME: 'SECRET Person', GIT_AUTHOR_EMAIL: 'SECRET@example.org' }) });
     let out = '';
     c.stdout.on('data', (d) => { out += d; }); c.on('close', (exit) => resolve({ exit, ...JSON.parse(out) }));
   });
@@ -110,7 +111,7 @@ assert.equal((await get('/', { host: 'evil.example' }))[0], 400); server.closeAl
 // ---------- stopped with Ctrl+C: nothing changes and no part of the deck stays in the temporary folder ----------
 {
   const before = snapshot(), own = at('tmp'); fs.mkdirSync(own);
-  const c = spawn(process.execPath, [path.join(root, 'cli/mslides.mjs'), 'publish', 'one.mslides', '--update', 'first-talk'], { cwd: dir, env: { ...process.env, MSLIDES_SITE: site, TMPDIR: own }, stdio: 'ignore' });
+  const c = spawn(...mslides('publish', 'one.mslides', '--update', 'first-talk'), { cwd: dir, env: mslidesEnv({ MSLIDES_SITE: site, TMPDIR: own }), stdio: 'ignore' });
   for (let i = 0; i < 100 && fs.readdirSync(own).length < 2; i++) await new Promise((r) => { setTimeout(r, 20); });
   const end = new Promise((r) => { c.on('close', r); }); c.kill('SIGINT');
   assert.equal(await end, 130); assert.deepEqual(fs.readdirSync(own).filter((f) => f.startsWith('mslides')), []); assert.deepEqual(snapshot(), before);

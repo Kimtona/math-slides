@@ -16,6 +16,7 @@ import { tempDir } from './lib/temp.mjs';
 import { upload } from './lib/upload.mjs';
 import { outline, viewSlide } from './lib/view.mjs';
 
+delete process.env.ELECTRON_RUN_AS_NODE; // set by the command inside of the app: only for this process, not for the engine or git
 const home = path.dirname(fileURLToPath(import.meta.url));
 const HELP = `mslides reads, makes and edits MathSlides decks (.mslides).
 

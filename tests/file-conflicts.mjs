@@ -1,4 +1,5 @@
 /** A .mslides file that is open here and changed by others: the real app, the real `mslides`, files on disk and handles of the file dialog.
+ * MATHSLIDES_APP=<…/MathSlides.app/Contents/MacOS/MathSlides> tests a packaged app instead of the source (with MSLIDES_COMMAND its command, too).
  * Real Electron windows (hidden) on disposable profiles. Run: node tests/file-conflicts.mjs [part …] (needs dist-cli/page).
  */
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { build, preview } from 'vite';
 import { readDeck, saveDeck } from '../cli/lib/files.mjs';
+import { mslides, mslidesEnv } from './cli-command.mjs';
 import { testElectronEnv } from './electron-env.mjs';
 import { makeTempDir } from './tmp-utils.mjs';
 
@@ -19,7 +21,7 @@ const require = createRequire(import.meta.url), root = path.join(import.meta.dir
 const pause = (ms) => new Promise((r) => { setTimeout(r, ms); }), wanted = process.argv.slice(2);
 async function until(fn, message, timeout = 15000) { const start = Date.now(); let last; while (Date.now() - start < timeout) { try { const v = await fn(); if (v) return v; } catch (e) { last = e; } await pause(60); } throw new Error(`timed out: ${message}${last ? ` (${last.message})` : ''}`); }
 const freePort = async () => { const p = netServer(); await new Promise((r) => { p.listen(0, '127.0.0.1', r); }); const { port } = p.address(); await new Promise((r) => { p.close(r); }); return port; };
-const cli = (...args) => new Promise((resolve) => { execFile(process.execPath, [path.join(root, 'cli/mslides.mjs'), ...args, '--json'], { encoding: 'utf8', maxBuffer: 1 << 28 }, (_e, out) => resolve(JSON.parse(out))); });
+const cli = (...args) => new Promise((resolve) => { execFile(...mslides(...args, '--json'), { encoding: 'utf8', maxBuffer: 1 << 28, env: mslidesEnv() }, (_e, out) => resolve(JSON.parse(out))); });
 
 const vitePort = await freePort(), url = `http://127.0.0.1:${vitePort}`;
 // The page is built once, like the page of the packaged app. This test starts more than thirty apps, often three at a time, and from the
@@ -29,6 +31,7 @@ const exposed = { name: 'expose', transform: (code, id) => (id === path.join(roo
 await build({ root, configLoader: 'runner', logLevel: 'error', plugins: [exposed], build: { outDir: page, emptyOutDir: true } });
 const server = await preview({ root, configLoader: 'runner', logLevel: 'error', build: { outDir: page }, preview: { host: '127.0.0.1', port: vitePort, strictPort: true } });
 
+const packaged = process.env.MATHSLIDES_APP;
 /** Tidying up after a part. What goes wrong here is a failure of its own and never takes the place of what went wrong before. */
 let bad = 0;
 const tidy = async (what, fn) => { try { await fn(); } catch (e) { bad++; console.log(`FAIL tidying up: ${what}\n${e.stack}`); } };
@@ -39,11 +42,12 @@ const command = async (file, ...args) => { try { return (await promisify(execFil
 async function app(name, profile = path.join(top, `profile-${name}`)) {
   const answer = path.join(top, `${name}.answer`), asked = path.join(top, `${name}.asked`);
   const wrapper = path.join(top, `${name}.cjs`), order = path.join(top, `${name}.open`);
-  fs.writeFileSync(wrapper, `const { app, dialog } = require('electron'), fs = require('fs'); app.setPath('userData', ${JSON.stringify(profile)});
+  const setup = `const { app, dialog } = require('electron'), fs = require('fs');
     // The dialogs of the system cannot be operated here: this is what the user chooses in them, and what they were asked with.
     const choose = (kind) => (_win, options) => { fs.appendFileSync(${JSON.stringify(asked)}, JSON.stringify({ kind, name: options.defaultPath }) + '\\n'); const p = JSON.parse(fs.readFileSync(${JSON.stringify(answer)}, 'utf8')); return Promise.resolve(p ? { canceled: false, filePath: p, filePaths: [p] } : { canceled: true, filePath: '', filePaths: [] }); };
     dialog.showSaveDialog = choose('save'); dialog.showOpenDialog = choose('open');
-    setInterval(() => { try { const p = fs.readFileSync(${JSON.stringify(order)}, 'utf8'); fs.rmSync(${JSON.stringify(order)}); app.emit('open-file', { preventDefault() {} }, p); } catch {} }, 60); require(${JSON.stringify(path.join(root, 'electron/main.cjs'))});`);
+    setInterval(() => { try { const p = fs.readFileSync(${JSON.stringify(order)}, 'utf8'); fs.rmSync(${JSON.stringify(order)}); app.emit('open-file', { preventDefault() {} }, p); } catch {} }, 60);`;
+  fs.writeFileSync(wrapper, `require('electron').app.setPath('userData', ${JSON.stringify(profile)});\n${setup}\nrequire(${JSON.stringify(path.join(root, 'electron/main.cjs'))});`);
   let child, socket, id = 0;
   const pending = new Map(), errors = [];
   const send = (method, params = {}) => new Promise((resolve, reject) => { const key = ++id; pending.set(key, { resolve, reject }); socket.send(JSON.stringify({ id: key, method, params })); });
@@ -57,9 +61,14 @@ async function app(name, profile = path.join(top, `profile-${name}`)) {
     async start(...files) { try { return await self.launch(...files); } catch (e) { const seen = await self.state(); await tidy('an app that did not start', () => self.quit()); throw new Error(`${e.message}: ${seen}`, { cause: e }); } },
     async launch(...files) {
       // The app picks its port itself. One that was free a moment ago may be taken by another test by now, and then the app runs but cannot be reached.
-      child = spawn(require('electron'), [wrapper, ...files, `--remote-debugging-port=0`], { cwd: root, env: testElectronEnv({ ELECTRON_DEV_URL: url, ...(self.dialogs ? { MATHSLIDES_TEST_DIALOGS: '1' } : {}) }), stdio: ['ignore', 'ignore', 'pipe'] });
+      child = spawn(...(packaged ? [packaged, [...files, `--user-data-dir=${profile}`, '--inspect=0', '--remote-debugging-port=0']] : [require('electron'), [wrapper, ...files, '--remote-debugging-port=0']]), { cwd: root, env: testElectronEnv({ ELECTRON_DEV_URL: url, ...(self.dialogs ? { MATHSLIDES_TEST_DIALOGS: '1' } : {}) }), stdio: ['ignore', 'ignore', 'pipe'] });
       const started = child; let log = ''; child.stderr.on('data', (d) => { log = (log + d).slice(-20000); });
       const port = await until(() => { if (started.exitCode !== null) throw new Error(`the app has ended: ${log.slice(-500)}`); return /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(log)?.[1]; }, 'the port of the app');
+      if (packaged) { // a packaged app takes no wrapper: the same is done from outside, through the debugger of its main process
+        const main = new WebSocket(await until(() => /Debugger listening on (ws:\S+)/.exec(log)?.[1], 'the main process')); await new Promise((r) => { main.addEventListener('open', r, { once: true }); });
+        const done = new Promise((resolve, reject) => { main.addEventListener('message', (e) => { const { result } = JSON.parse(e.data); if (result.exceptionDetails) reject(new Error(JSON.stringify(result.exceptionDetails))); else resolve(); }); });
+        main.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `((require) => { ${setup} })(process.mainModule.require.bind(process.mainModule)); 0` } })); await done; main.close();
+      }
       const target = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'), 'window');
       socket = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => { socket.addEventListener('open', r, { once: true }); });
       socket.addEventListener('message', (e) => { const d = JSON.parse(e.data), p = pending.get(d.id); if (p) { pending.delete(d.id); if (d.error) p.reject(Error(d.error.message)); else p.resolve(d.result); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description ?? 'error'); });

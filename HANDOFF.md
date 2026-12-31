@@ -13,7 +13,8 @@
 | 3-0. 패키징 시험 | 완료. 앱 안에 별도의 Engine 앱을 두는 구조로 확정 |
 | 3-1. 외부 변경 감지와 저장 충돌 | `main`에 병합(`3f569c4`). 앱과 `mslides`가 잠금 하나를 함께 씀 |
 | CI | Mac 3대로 나눠 실행. Full CI 기록이 10회쯤 쌓이면 1·2·3대를 다시 비교 |
-| 3-2. 앱에 `mslides` 내장 | **시작 전.** 필수 검증: 실제로 내려받은 앱의 최초 실행, Engine 앱의 서명과 패키징 |
+| 저장 잠금 안내, 저장 경로 통합 | `fix/save-lock`. 병합 승인 대기 |
+| 3-2. 앱에 `mslides` 내장 | `feature/embedded-cli`(`fix/save-lock` 위에 있음)에 구현. 실제로 내려받은 앱의 최초 실행을 사용자가 확인한 뒤 병합 승인 대기 |
 | 3-3 ~ 3-5. 게시 초안과 기록, 게시 화면, 전체 검증 | 시작 전 |
 
 저장이 잠금 때문에 거부될 때의 복구 방법: `docs/PROJECT_STATUS.md`의 "When saving is refused because of a lock".

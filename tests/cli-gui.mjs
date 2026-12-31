@@ -8,12 +8,13 @@ import { createRequire } from 'node:module';
 import { createServer as netServer } from 'node:net';
 import path from 'node:path';
 import { createServer } from 'vite';
+import { mslides, mslidesEnv } from './cli-command.mjs';
 import { testElectronEnv } from './electron-env.mjs';
 import { makeTempDir } from './tmp-utils.mjs';
 
 const require = createRequire(import.meta.url), root = path.join(import.meta.dirname, '..');
 const profile = makeTempDir('mathslides-cli-gui-'), file = path.join(profile, 'deck.mslides'), opsFile = path.join(profile, 'ops.json');
-const cli = (...args) => JSON.parse(execFileSync(process.execPath, [path.join(root, 'cli/mslides.mjs'), ...args, '--json'], { encoding: 'utf8' }));
+const cli = (...args) => JSON.parse(execFileSync(...mslides(...args, '--json'), { encoding: 'utf8', env: mslidesEnv() }));
 const load = () => JSON.parse(fs.readFileSync(file, 'utf8')), plain = (n) => (n.type === 'text' ? n.text : (n.content ?? []).map(plain).join(''));
 
 fs.writeFileSync(path.join(profile, 'p.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect width="600" height="300" fill="#dde6f3"/></svg>');

@@ -68,12 +68,13 @@ Before every delete the path is re-checked: a real directory (not a symlink) own
 
 ## The command line `mslides`
 
-Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/`, `electron/` or the packaged app depends on it. The other way round, it uses the engine from `src/` and the lock of the app (`electron/fileLock.cjs`, which `cli:build` puts into `dist-cli`).
+Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/` or `electron/` depends on it. `build/afterPack.cjs` puts `dist-cli` into the packaged app for macOS. The other way round, it uses the engine from `src/` and the lock of the app (`electron/fileLock.cjs`, which `cli:build` puts into `dist-cli`).
 
 | | |
 |---|---|
 | `cli/mslides.mjs`, `cli/lib/` | the command, in plain Node without dependencies: reading and saving files, checking operations files, Markdown, messages |
 | `cli/engine.cjs`, `cli/engine/` | the hidden Electron window and its page. The page imports the store, layout engine and renderer from `src/`; it has its own profile and no network |
+| `build/afterPack.cjs`, `build/engine/` | the engine app inside the packaged app and `Contents/Resources/bin/mslides` |
 | `cli/data/`, `docs/ai/LAYOUTS.md` | generated from `src/model/types.ts` and `src/model/layout/presets.ts` |
 
 - `npm run cli:build` builds `dist-cli` (git-ignored), which runs on its own. After changes in `src/` build it again, or `mslides` uses the old layout engine.
@@ -102,7 +103,7 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 | When | What runs |
 |---|---|
 | Push to a branch | [`quick.yml`](../.github/workflows/quick.yml) on Linux: both type checks, build, the rules of CI, the tests without Electron. It never opens the app |
-| Before a merge | the full tests, by hand: `gh workflow run release.yml --ref <branch>`. `-f package=true` also builds and verifies the DMG |
+| Before a merge | the full tests, by hand: `gh workflow run release.yml --ref <branch>`. `-f package=true` also builds and verifies the DMG and runs `tests/packaged/` on it; `-f trial=true` also builds "MathSlides Trial" (`scripts/trial-build.mjs`): the same app with another name, identifier, data folder and file ending, to try a first start beside the installed app |
 | Push to `main` | the full tests; not repeated if exactly this commit has passed them (so a fast-forward merge of a tested branch is not tested again) |
 | Version tag | always the full tests and the package |
 | Only documents changed | nothing. Only the files listed under `paths` count as documents. `docs/ai/` does not: tests and `dist-cli` read it |

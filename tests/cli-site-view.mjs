@@ -7,10 +7,11 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { preview } from '../cli/lib/preview.mjs';
 import { testDeck } from './site-deck.mjs';
+import { mslides, mslidesEnv } from './cli-command.mjs';
 import { makeTempDir } from './tmp-utils.mjs';
 
 const root = path.join(import.meta.dirname, '..'), dir = makeTempDir('mathslides-site-view-'), at = (...p) => path.join(dir, ...p), example = path.join(root, 'docs/ai/examples/gradient-descent');
-const cli = (...args) => { const p = spawnSync(process.execPath, [path.join(root, 'cli/mslides.mjs'), ...args, '--json'], { cwd: dir, encoding: 'utf8', env: { ...process.env, MSLIDES_SITE: at('site') } }), r = JSON.parse(p.stdout); assert.ok(r.ok, JSON.stringify(r.errors)); return r; };
+const cli = (...args) => { const p = spawnSync(...mslides(...args, '--json'), { cwd: dir, encoding: 'utf8', env: mslidesEnv({ MSLIDES_SITE: at('site') }) }), r = JSON.parse(p.stdout); assert.ok(r.ok, JSON.stringify(r.errors)); return r; };
 
 const ops = fs.readdirSync(example).find((f) => f.endsWith('.json'));
 cli('new', path.join(example, ops), '--out', 'gradient.mslides');

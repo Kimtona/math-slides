@@ -12,7 +12,7 @@ name: Release
 #                                            (scripts/ci-reuse.mjs), and not started if only documents changed that no test reads.
 #   * Tag `vX.Y.Z` (or `vX.Y.Z-suffix`)   -> full tests (always), package, verify, DRAFT release (the real release path).
 #   * Manual "Run workflow" (workflow_dispatch) -> full tests of a branch; `package` also builds and verifies the DMG. DRY RUN: no release.
-#         gh workflow run release.yml --ref <branch> [-f package=true] [-f run_tests=false]
+#         gh workflow run release.yml --ref <branch> [-f package=true] [-f run_tests=false] [-f trial=true]
 # Pushes to other branches run quick.yml instead.
 #
 # A DRY RUN never creates or modifies a tag or a GitHub Release: the `release` job below is the only place with write
@@ -44,6 +44,10 @@ on:
         default: true
       package:
         description: 'Also build and verify the DMG (always, if the tests are off)'
+        type: boolean
+        default: false
+      trial:
+        description: 'Also build "MathSlides Trial", to try a first start beside the installed app (scripts/trial-build.mjs)'
         type: boolean
         default: false
       reuse:
@@ -186,6 +190,8 @@ jobs:
 
       - run: npm run build
 
+      - run: npm run cli:build # the command mslides, which goes into the app
+
       - name: Package DMG (arm64, ad-hoc signed)
         run: npx electron-builder --mac dmg --arm64 --publish never
 
@@ -206,6 +212,19 @@ jobs:
       - name: Verify DMG, signature and launch
         run: scripts/verify-macos-release.sh "$DMG" "$VERSION" "$SUMS"
 
+      - name: The command inside of the app, without Node.js
+        run: |
+          set -euo pipefail
+          app="$PWD/release/mac-arm64/MathSlides.app"
+          npx --no-install install-electron # for the source, which the app is compared with
+          node tests/packaged/embedded.mjs "$app" "$DMG"
+          gh release download v1.5.0 --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir "$RUNNER_TEMP/older"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$RUNNER_TEMP/older/mnt" "$RUNNER_TEMP"/older/*.dmg >/dev/null
+          node tests/packaged/older-version.mjs "$RUNNER_TEMP/older/mnt/MathSlides.app" "$app"
+          export MSLIDES_COMMAND="$app/Contents/Resources/bin/mslides"
+          for t in cli-edit cli-gui cli-site cli-site-view; do node "tests/$t.mjs"; done
+          MATHSLIDES_APP="$app/Contents/MacOS/MathSlides" node tests/file-conflicts.mjs
+
       - name: Keep the verified build (DMG and SHA256SUMS) as an artifact
         uses: actions/upload-artifact@v4
         with:
@@ -214,6 +233,44 @@ jobs:
             ${{ env.DMG }}
             ${{ env.SUMS }}
           if-no-files-found: error
+          retention-days: 14
+
+  trial:
+    # What only a build of its own can show: files opened from the Finder, and the first start of a downloaded copy.
+    needs: [plan, full-tests]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.trial }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build && npm run cli:build && node scripts/trial-build.mjs && node scripts/trial-build.mjs B
+      - name: Verify it
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "TRIAL=release/trial/MathSlides-Trial-${VERSION}-arm64.dmg" >> "$GITHUB_ENV"
+          APP_NAME="MathSlides Trial" APP_ID=com.mathslides.trial APP_EXT=mstrial scripts/verify-macos-release.sh "release/trial/MathSlides-Trial-${VERSION}-arm64.dmg" "$VERSION"
+          APP_NAME="MathSlides Trial B" APP_ID=com.mathslides.trialb APP_EXT=mstrialb scripts/verify-macos-release.sh "release/trial-b/MathSlides-Trial-B-${VERSION}-arm64.dmg" "$VERSION"
+      - name: Files opened while the engine works
+        run: |
+          ditto "release/trial/mac-arm64/MathSlides Trial.app" "/Applications/MathSlides Trial.app"
+          node tests/packaged/open-files.mjs "/Applications/MathSlides Trial.app"
+      - name: The first start of a downloaded copy
+        if: ${{ !cancelled() }}
+        run: SCREEN=release/trial/first-start.png tests/packaged/first-start.sh "$TRIAL" "MathSlides Trial" | tee release/trial/first-start.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: MathSlides-Trial-macos-arm64
+          path: |
+            release/trial/*.dmg
+            release/trial-b/*.dmg
+            release/trial/first-start.*
           retention-days: 14
 
   release:

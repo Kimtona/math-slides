@@ -14,7 +14,17 @@ To let an assistant work on a deck, it is enough to say: *"Run `mslides docs` an
 
 ## Getting the command
 
-It is not part of a release yet; it is planned to come with the app, without anything else to install. Until then, from the source (Node.js 22 or newer):
+It is inside of the MathSlides app for macOS (versions after 1.5.0). Nothing else has to be installed, and apart from `site push` it needs no internet:
+
+```bash
+"/Applications/MathSlides.app/Contents/Resources/bin/mslides" docs
+```
+
+- **Open MathSlides once by hand first** and approve it, as for every app from the internet ([how](../../README.md#installation)). Until then macOS may stop the command, too.
+- Wherever these documents say `mslides`, use that whole path, or link it to a folder of your `PATH`: `ln -s "/Applications/MathSlides.app/Contents/Resources/bin/mslides" ~/bin/mslides`. Link it, do not copy it.
+- It has the version of the app and is updated with it. It never opens the window of the app, and it does not matter whether the app is running.
+
+From the source (Node.js 22 or newer):
 
 ```bash
 npm install
@@ -22,4 +32,4 @@ npm run cli:build
 node dist-cli/mslides.mjs help
 ```
 
-`dist-cli` runs on its own: copy it anywhere, run `npm install` in it once, and `npm link` there gives the command `mslides` everywhere. The rest of the source is not needed. Its only dependency is Electron (about 300 MB), which is fetched once, the first time a deck is drawn; after that everything works offline.
+`dist-cli` runs on its own: copy it anywhere, run `npm install` in it once, and `npm link` there gives the command `mslides` everywhere. Its only dependency is Electron (about 300 MB), which is fetched once, the first time a deck is drawn.
