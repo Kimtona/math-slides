@@ -46,3 +46,5 @@ export function rememberBefore(dir, site, version) {
   writeWhole(path.join(privateDir(dir), 'before.json'), `${JSON.stringify({ format: 'mslides-before', place, version }, null, 1)}\n`);
 }
 export function versionBefore(dir, site) { const b = read(path.join(dir, '.mslides/before.json')); return b?.format === 'mslides-before' && b.place === placeOf(site) ? b.version : null; }
+/** From now on upload.json knows more. */
+export const forgetBefore = (dir) => fs.rmSync(path.join(dir, '.mslides/before.json'), { force: true });

@@ -4,7 +4,7 @@ import { MslidesError } from './errors.mjs';
 import { lock, sha } from './files.mjs';
 import { gitError, MINUTE, workshop } from './git.mjs';
 import { hasPassword, redact } from './privacy.mjs';
-import { placeOf, privateDir, versionBefore, writeWhole } from './private.mjs';
+import { forgetBefore, placeOf, privateDir, versionBefore, writeWhole } from './private.mjs';
 import { checkPublic, manifestOf, openSite, versionOf, withArchive } from './site.mjs';
 import { tempDir } from './temp.mjs';
 
@@ -28,7 +28,7 @@ export function readRecord(dir, site) {
   try { r = JSON.parse(fs.readFileSync(recordFile(dir), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return none; if (!(e instanceof SyntaxError)) throw e; }
   return r?.format === 'mslides-upload' && r.place === none.place && Array.isArray(r.tries) ? r : none; // another place online: nothing is known about it
 }
-const writeRecord = (dir, r) => { privateDir(dir); writeWhole(recordFile(dir), `${JSON.stringify({ format: 'mslides-upload', ...r }, null, 1)}\n`); };
+const writeRecord = (dir, r) => { privateDir(dir); writeWhole(recordFile(dir), `${JSON.stringify({ format: 'mslides-upload', ...r }, null, 1)}\n`); forgetBefore(dir); };
 /** The files that tell whether a version has arrived on the web: the library, the search, and the page of every deck. */
 const landmarks = (files) => Object.fromEntries(Object.entries(files).filter(([f]) => /^(?:index\.html|search\.json|[^/]+\/index\.html)$/.test(f)));
 const now = () => new Date().toISOString();
