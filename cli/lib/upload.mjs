@@ -4,8 +4,9 @@ import { MslidesError } from './errors.mjs';
 import { lock, sha } from './files.mjs';
 import { gitError, MINUTE, workshop } from './git.mjs';
 import { hasPassword, redact } from './privacy.mjs';
-import { privateDir, writeWhole } from './private.mjs';
-import { checkPublic, openSite, versionOf, withArchive } from './site.mjs';
+import { placeOf, privateDir, versionBefore, writeWhole } from './private.mjs';
+import { checkPublic, manifestOf, openSite, versionOf, withArchive } from './site.mjs';
+import { tempDir } from './temp.mjs';
 
 /**
  * The only code of mslides that sends anything out. public/ becomes one commit without a history, so nothing that was taken down stays
@@ -21,7 +22,6 @@ import { checkPublic, openSite, versionOf, withArchive } from './site.mjs';
  */
 const stop = (code, message, fix) => { throw new MslidesError(code, message, fix); };
 const recordFile = (dir) => path.join(dir, '.mslides/upload.json');
-const placeOf = (site) => `${redact(site.remote)} ${site.branch}`;
 export function readRecord(dir, site) {
   const none = { place: placeOf(site), online: null, tries: [], failed: null };
   let r;
@@ -77,7 +77,17 @@ async function look(dir, shop, { site, tree, version }) {
     if (record.online?.commit !== old) { Object.assign(record, { online: { commit: old, version, at: null, files: landmarks(site.files) }, tries: [], failed: null }); writeRecord(dir, record); }
     return { old, record, is: 'same' };
   }
+  const before = record.online ? null : versionBefore(dir, site);
+  if (before) { // uploaded before there were records, and changed since: exactly what it was before the change?
+    const files = await filesOnline(shop);
+    if (versionOf(files) === before) { Object.assign(record, { online: { commit: old, version: before, at: null, files: landmarks(files) } }); writeRecord(dir, record); }
+  }
   return { old, record, is: record.online ? (record.online.commit === old ? 'ours' : 'changed') : 'unknown' };
+}
+/** The files that are online, each with its fingerprint. */
+async function filesOnline(shop) {
+  const temp = tempDir('mslides-online');
+  try { await shop.git(['read-tree', 'refs/online']); await shop.git(['-c', 'core.symlinks=false', 'checkout-index', '-a', `--prefix=${temp.dir}/`]); return manifestOf(temp.dir); } finally { temp.remove(); }
 }
 const NOT_OURS = {
   changed: ['online-changed', 'what is online is not what was sent from here last: it was changed from another computer, another copy of this archive or by hand', 'Nothing was sent. If it came from another copy of the archive folder, go on with that copy: its data/ and .mslides/ belong together.'],

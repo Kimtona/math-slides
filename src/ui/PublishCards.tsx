@@ -3,7 +3,7 @@ import { flash } from '../store/persistence';
 import { ask, copyText, faultToast, isBusy, openPublish, openWeb, refreshPublish, situation, usePublish, type Fault } from '../store/publish';
 import { useStore } from '../store/store';
 import { bare } from './Publish';
-import { Dialog } from './PublishDialog';
+import { Dialog, PAGES_ON, needsPages } from './PublishDialog';
 
 interface CheckStep { what: string; state: 'ok' | 'failed' | 'unconfirmed'; message: string; code?: string }
 /** What the command said, for somebody who can use it. */
@@ -54,7 +54,7 @@ export function Connect({ onClose }: { onClose: () => void }) {
       <div className="row"><button type="button" className="plain" onClick={onClose}>나중에</button><button type="button" className="go" data-act="recheck" onClick={() => void connect()}>다시 확인</button></div>
     </Dialog>
   );
-  if (at === 'done') return <Dialog card label="연결됨" onClose={() => void finish()}><h3>연결했습니다</h3><Checked steps={steps} url={`https://${web}`} /><div className="row"><button type="button" className="go" data-act="continue" autoFocus onClick={() => void finish()}>계속</button></div></Dialog>;
+  if (at === 'done') return <Dialog card label="연결됨" onClose={() => void finish()}><h3>연결했습니다</h3><Checked steps={steps} url={`https://${web}`} />{m && needsPages(`${m[1]}/${m[2]}`) && <div className="box warn" data-note="pages"><b>게시한 뒤 한 가지가 더 필요합니다</b>이름이 {m[1]}.github.io가 아닌 저장소는 웹사이트가 저절로 켜지지 않습니다. 처음 게시한 다음, GitHub의 {PAGES_ON} 한 번만 하면 됩니다.</div>}<div className="row"><button type="button" className="go" data-act="continue" autoFocus onClick={() => void finish()}>계속</button></div></Dialog>;
   return (
     <Dialog card label="게시할 곳 연결" onClose={onClose}>
       <h3>게시할 곳 연결</h3>
@@ -78,13 +78,14 @@ export function ChooseArchive({ onClose }: { onClose: () => void }) {
     if (!r.ok) setProblem(r.errors[0]); else if (!r.canceled) setFound(r); else if (!found) onClose();
   };
   useEffect(() => { void choose(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const use = async () => { const r = await ask('useArchive'); if (!r.ok) { setProblem(r.errors[0]); return; } await refreshPublish(); usePublish.setState((s) => ({ compared: null, moved: s.moved + 1 })); onClose(); flash('이 아카이브를 씁니다'); if (!usePublish.getState().open) openPublish(); };
+  const [looking, setLooking] = useState(false); // it is compared with what is online, which takes some seconds
+  const use = async () => { setLooking(true); const r = await ask('useArchive'); if (!r.ok) { setLooking(false); setProblem(r.errors[0]); return; } await refreshPublish(); usePublish.setState((s) => ({ compared: null, moved: s.moved + 1 })); onClose(); flash('이 아카이브를 씁니다'); if (!usePublish.getState().open) openPublish(); };
   return (
-    <Dialog card label="아카이브 선택" onClose={onClose}>
+    <Dialog card label="아카이브 선택" onClose={looking ? () => {} : onClose}>
       <h3>{found ? '이 아카이브를 쓸까요?' : '쓰던 아카이브 선택'}</h3>
       {found ? <ul className="lines"><li><i>✓</i><span>{found.dir}<small>발표 {found.decks}개{found.url ? ` · ${bare(found.url)}` : ''}</small></span></li></ul> : <p className="sub">안에 data와 public 폴더가 있는 아카이브 폴더를 고릅니다.</p>}
       {problem && <div className="box warn" role="alert" style={{ marginTop: 12 }}>{problem.code === 'no-site' ? '이 폴더는 아카이브가 아닙니다.' : problem.code === 'newer-format' ? '더 새로운 MathSlides로 만든 아카이브입니다. 앱을 업데이트해 주세요.' : '이 아카이브를 열 수 없습니다.'}<Tech fault={problem} /></div>}
-      <div className="row"><button type="button" className="plain" onClick={onClose}>취소</button><button type="button" className="plain" onClick={() => void choose()}>폴더 선택…</button><button type="button" className="go" data-act="use" disabled={!found} onClick={() => void use()}>사용</button></div>
+      <div className="row"><button type="button" className="plain" disabled={looking} onClick={onClose}>취소</button><button type="button" className="plain" disabled={looking} onClick={() => void choose()}>폴더 선택…</button><button type="button" className="go" data-act="use" disabled={!found || looking} onClick={() => void use()}>{looking ? '확인하는 중…' : '사용'}</button></div>
     </Dialog>
   );
 }

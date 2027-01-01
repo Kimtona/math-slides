@@ -42,13 +42,14 @@ export async function place(name) {
   return { dir, at, git, repository, remote, web, cli, close: () => server.close() };
 }
 
-/** Starts the app. `env` is what git and the command get to see. */
-export async function launch(here, { file, env = {}, url, size } = {}) {
+/** Starts the app. `env` is what git and the command get to see. `realTime`: it waits for a web site as long as for a user (with the real GitHub). */
+export async function launch(here, { file, env = {}, url, size, realTime = false } = {}) {
   assert.ok(packaged || url, 'the page comes from devServer(): dist/ may be missing, or older than the source');
   const port = await freePort(), wrapper = here.at('main.cjs'), opened = here.at('dialogs.json');
   fs.writeFileSync(wrapper, `const { app, dialog } = require('electron'), fs = require('fs'); app.setPath('userData', ${JSON.stringify(here.at('data'))}); app.setPath('home', ${JSON.stringify(here.at('home'))});
     dialog.showOpenDialog = async () => { const filePaths = JSON.parse(fs.readFileSync(${JSON.stringify(opened)}, 'utf8')); return { canceled: !filePaths.length, filePaths }; };
     Object.assign(process.env, ${JSON.stringify(env)});
+    ${realTime ? `{ const hidden = process.env.MATHSLIDES_TEST_HIDDEN; delete process.env.MATHSLIDES_TEST_HIDDEN; require(${JSON.stringify(path.join(root, 'electron/publish.cjs'))}); process.env.MATHSLIDES_TEST_HIDDEN = hidden; }` : ''}
     require(${JSON.stringify(path.join(root, 'electron/main.cjs'))});`);
   const program = packaged ?? require('electron');
   const args = [...(packaged ? [`--user-data-dir=${here.at('data')}`] : [wrapper]), ...(file ? [file] : []), `--remote-debugging-port=${port}`];

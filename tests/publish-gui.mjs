@@ -46,7 +46,7 @@ try {
   await app.type('#pub-repo', 'https://github.com/tester/full'); await app.click('[data-act=connect]'); await app.see('.pub.card .warn', undefined, 60000); assert.match(await app.text('.pub.card .warn'), /이미 다른 내용이 있습니다/); assert.ok(!fs.existsSync(archive), 'a place that does not work is not kept');
   await app.type('#pub-repo', 'https://github.com/tester/nowhere'); await app.click('[data-act=connect]'); await until(async () => /찾을 수 없습니다/.test(await app.text('.pub.card .warn') ?? ''), 'no word about a repository that is not there', 60000);
   await app.type('#pub-repo', 'github.com/tester/tester.github.io'); assert.match(await app.text('.pub.card'), /웹 주소: tester\.github\.io/); await app.click('[data-act=connect]'); await app.see('[data-act=continue]', undefined, 60000);
-  const said = await app.text('.pub.card'); assert.match(said, /저장소의 보호 규칙: 확인되지 않음/); await app.picture('connected');
+  assert.ok(!(await app.has('[data-note=pages]')), 'GitHub turns the web site of this name on by itself'); const said = await app.text('.pub.card'); assert.match(said, /저장소의 보호 규칙: 확인되지 않음/); await app.picture('connected');
   assert.equal(git('--git-dir', remote, 'for-each-ref'), '', 'nothing was sent'); assert.ok(fs.existsSync(path.join(archive, 'data/archive.json')));
   await app.click('[data-act=continue]'); await until(async () => /tester\.github\.io\/slides-\d{4}-\d\d\//.test(await app.text('.pub .where') ?? ''), 'no address'); await app.ready();
   // the address, before it is fixed

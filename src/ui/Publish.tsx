@@ -8,7 +8,7 @@ import {
 import { useStore } from '../store/store';
 import { MenuItem } from './controls';
 import { Connect, ChooseArchive, Manage, Unpublish, Tech } from './PublishCards';
-import { Dialog } from './PublishDialog';
+import { Dialog, PAGES_ON, needsPages } from './PublishDialog';
 import './publish.css';
 
 const CATEGORIES = ['Paper', 'Lecture', 'Research', 'Talk'];
@@ -289,7 +289,7 @@ function troubleOf(job: Job, site: Site | null): Trouble {
   if (code === 'offline') return { ...plain, row: ['bad', '웹에 올리지 못함', '인터넷에 연결되어 있지 않거나 GitHub가 응답하지 않습니다'], body: unchanged };
   if (['upload-unknown', 'late', 'stopped'].includes(code)) return { title: '게시되었는지 아직 모릅니다', row: ['ask', '웹에 올리는 도중 연결이 끊김'], body: <p className="say">{SAFE} 먼저 도착했는지 확인하고, 도착하지 않았을 때만 다시 올립니다.</p>, go: '확인하기', act: 'check' };
   if (code === 'online-changed' || code === 'online-unknown') return { title: '다른 곳에서 올린 내용이 있습니다', row: ['bad', '올리지 않고 멈춤'], body: <><p className="say">이 Mac에서 마지막으로 게시한 뒤 웹사이트가 다른 컴퓨터나 GitHub에서 바뀌었습니다. 그 내용을 지우지 않으려고 멈췄습니다.</p><p className="say">{SAFE}</p><p className="say"><b>다른 컴퓨터에서 게시했다면</b> 그곳의 아카이브 폴더를 이 Mac으로 가져와 선택한 뒤 다시 게시해 주세요.</p></>, go: '아카이브 폴더 선택…', act: 'archive', other: ['웹사이트 보기', () => openWeb('site')] };
-  if (code === 'server-refused') return { title: 'GitHub가 받지 않았습니다', row: ['bad', '웹에 올리지 못함', '저장소의 규칙이 업로드를 막고 있습니다'], body: <>{unchanged}<p className="say">저장소의 Settings → Rules에서 <b>main</b> 브랜치를 막는 규칙을 확인한 뒤 다시 시도해 주세요.</p></>, go: '다시 시도', act: 'retry', ...(site?.github ? { other: ['저장소 설정 열기', () => openWeb('rules')] as [string, () => void] } : {}) };
+  if (code === 'server-refused') return { title: 'GitHub가 받지 않았습니다', row: ['bad', '웹에 올리지 못함', '저장소의 규칙이 업로드를 막고 있습니다'], body: <>{unchanged}<p className="say">저장소의 Settings → Rules와 Branches에서 <b>main</b> 브랜치를 막는 규칙을 확인한 뒤 다시 시도해 주세요.</p></>, go: '다시 시도', act: 'retry', ...(site?.github ? { other: ['저장소 설정 열기', () => openWeb('rules')] as [string, () => void] } : {}) };
   if (code === 'no-access') return { ...plain, row: ['bad', '웹에 올리지 못함', 'GitHub에 로그인되어 있지 않거나 이 저장소에 올릴 권한이 없습니다'], body: <>{unchanged}<p className="say">터미널에서 <b className="mono">gh auth login</b>으로 로그인한 뒤 다시 시도해 주세요.</p></>, other: ['로그인 명령 복사', () => void copyText('gh auth login', '명령을 복사했습니다')] };
   if (code === 'no-git') return { ...plain, row: ['bad', '웹에 올리지 못함', 'git이 설치되어 있지 않습니다'], body: <>{unchanged}<p className="say">터미널에서 <b className="mono">xcode-select --install</b>을 실행해 설치한 뒤 다시 시도해 주세요.</p></>, other: ['설치 명령 복사', () => void copyText('xcode-select --install', '명령을 복사했습니다')] };
   if (code === 'not-found') return { ...plain, row: ['bad', '웹에 올리지 못함', '저장소를 찾을 수 없습니다'], body: <>{unchanged}<p className="say">저장소의 이름이 바뀌었거나 지워졌는지 확인해 주세요.</p></> };
@@ -302,7 +302,7 @@ function Stage({ job, site, onClose, onRetry, onCheck, onPreview }: { job: Job; 
   const wording = { confirm: '게시하는 중…', look: '확인하는 중…', upload: '게시하는 중…', web: '게시했습니다', done: job.only ? '이 Mac에 확정했습니다' : '게시했습니다', failed: failed?.title };
   const rows: Row[] = failed ? (job.at === 'confirm' ? [failed.row, ['', '웹에 올리기'], web] : [confirmed, failed.row, web])
     : job.step === 'confirm' ? [['now', '이 Mac에 확정'], ['', '웹에 올리기'], web] : job.step === 'upload' ? [confirmed, ['now', '웹에 올리기'], web] : job.step === 'look' ? [confirmed, ['now', '도착했는지 확인'], web]
-      : job.only ? [confirmed, ['', '웹에 올리기'], web] : [confirmed, ['done', '웹에 올림'], job.step === 'done' ? ['done', '웹사이트에 표시됨'] : ['now', '웹사이트에 표시', job.slow ? '아직 이전 내용이 보입니다. 보통은 더 기다리면 해결됩니다. 다시 올릴 필요는 없습니다.' : '새 내용이 보이기까지 몇 분 걸릴 수 있습니다. 창을 닫아도 됩니다.']];
+      : job.only ? [confirmed, ['', '웹에 올리기'], web] : [confirmed, ['done', '웹에 올림'], job.step === 'done' ? ['done', '웹사이트에 표시됨'] : ['now', '웹사이트에 표시', job.slow ? `아직 이전 내용이 보입니다. ${needsPages(site?.github) ? `이 저장소에서 처음 게시했다면 GitHub의 ${PAGES_ON} 이미 켰다면 더 기다려 주세요.` : '보통은 더 기다리면 해결됩니다.'} 다시 올릴 필요는 없습니다.` : '새 내용이 보이기까지 몇 분 걸릴 수 있습니다. 창을 닫아도 됩니다.']];
   const end = (name: string, className = 'also') => <button type="button" className={className} data-act="end" onClick={onClose}>{name}</button>;
   const pressed = () => { if (failed!.act === 'archive') usePublish.setState({ card: 'archive' }); else if (failed!.act === 'check') onCheck(); else if (job.at === 'confirm') onPreview(); else onRetry(); };
   return (

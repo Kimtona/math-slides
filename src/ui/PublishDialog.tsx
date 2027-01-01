@@ -19,3 +19,7 @@ export function Dialog({ className, label, onClose, children, card }: { classNam
     </>
   );
 }
+
+/** GitHub turns its web site on by itself only for the repository `<name>.github.io` (tried on 2027-01-01). For another one the user has to. */
+export const needsPages = (github?: string | null) => { const [owner, name] = (github ?? '').toLowerCase().split('/'); return !!name && name !== `${owner}.github.io`; };
+export const PAGES_ON = '저장소에서 Settings → Pages로 가서 Branch를 main으로 고르고 Save를 눌러 주세요.';

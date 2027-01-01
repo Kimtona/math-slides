@@ -6,6 +6,7 @@ import { closest, MslidesError } from './errors.mjs';
 import { lock, sha } from './files.mjs';
 import { deckPage, libraryPage, missingPage } from './pages.mjs';
 import { hasPassword, inspect } from './privacy.mjs';
+import { rememberBefore } from './private.mjs';
 
 /**
  * An archive is a folder with two halves:
@@ -114,7 +115,8 @@ export function buildSite(dir, out, change) {
 export function replaceSite(dir, fill, beforeSwap) {
   const next = path.join(dir, '.next');
   try {
-    const made = fill(next);
+    const made = fill(next), was = fs.existsSync(path.join(dir, 'data/archive.json')) ? json(path.join(dir, 'data/archive.json')) : null;
+    if (was) rememberBefore(dir, was, versionOf(was.files));
     write(path.join(next, 'ready'), '');
     beforeSwap?.();
     try { recover(dir); } catch (e) { stop('interrupted', `the change is complete but could not take its place yet (${e.code ?? e.message})`, 'Nothing is lost: the next mslides command for this archive finishes it.'); }

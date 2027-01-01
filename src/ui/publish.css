@@ -29,3 +29,4 @@
 .pub-state{min-width:84px;text-align:right}
 @media print{.pub,.pub-dim{display:none!important}}
 .pub .link.away{color:#cf222e!important}
+.pub .lines span { min-width: 0; overflow-wrap: anywhere; }

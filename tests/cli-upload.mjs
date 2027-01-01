@@ -65,9 +65,15 @@ part('two computers', async () => {
   git('--git-dir', remote, 'update-ref', '-d', 'refs/heads/main'); assert.equal((await upload(both[winner].s)).state, 'online-empty'); await confirmAll(both[winner].s); assert.equal((await upload(both[winner].s)).state, 'uploaded', 'an empty branch takes nothing away from anyone');
 });
 
+const deckOnce = { format: 'mathslides', version: 1, deck: { version: 1, id: 'deck-at-once', title: 'At once', slides: [{ id: 'a', background: '#ffffff', notes: '', elements: [] }] }, assets: {} };
 part('an archive from before there was a record', async () => {
   const { site, remote } = await place('older'); await confirmAll(site); fs.rmSync(path.join(site, '.mslides'), { recursive: true }); const list = path.join(site, 'data/archive.json'), s = JSON.parse(fs.readFileSync(list, 'utf8')); for (const d of s.decks) delete d.content; fs.writeFileSync(list, `${JSON.stringify(s, null, 1)}\n`);
   const behind = copy(site, 'older-behind'), online = head(remote); assert.equal((await upload(site)).state, 'uploaded', 'the same content: recognised'); assert.equal(record(site).online.commit, online); await intro(site, 'later'); assert.equal((await upload(site)).state, 'waiting'); await confirmAll(site);
+  // changed at once, before anybody has asked what is online: what was there before the change is recognised, whatever it was changed with
+  for (const [name, change] of [['older-change', (d) => intro(d, 'at once')], ['older-draft', async (d) => { const f = at('once.mslides'); fs.writeFileSync(f, JSON.stringify(deckOnce)); const r = await good(d, ['publish', f, '--draft', '--category', 'Talk', '--date', '2026-01']); await good(d, ['site', 'draft', 'confirm', r.draft.version]); }]]) {
+    const { site: d, remote: r } = await place(name); await confirmAll(d); fs.rmSync(path.join(d, '.mslides'), { recursive: true }); const twin = copy(d, `${name}-twin`); await change(d); await intro(d, 'and once more'); await confirmAll(d); assert.equal((await upload(d)).state, 'uploaded');
+    await intro(twin, 'too late'); const there = head(r); await refused('online-unknown', twin, ['site', 'push']); assert.equal(head(r), there, 'what the other copy sent stays');
+  }
   await intro(behind, 'x'); const now = head(remote); await refused('online-unknown', behind, ['site', 'push']); assert.equal((await upload(behind)).state, 'online-unknown'); assert.equal(head(remote), now);
 });
 

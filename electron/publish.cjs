@@ -274,7 +274,8 @@ const ACTIONS = {
     offered = filePaths[0];
     return { ok: true, dir: offered, decks: r.decks.length, url: r.url };
   },
-  async useArchive() { if (!offered || busy()) wrong('this archive'); await inLine(discard); keep({ site: offered, running: null, failed: null }); offered = null; job = null; return { ok: true }; },
+  /** The look at what is online is written down in the archive; without a connection it happens later. */
+  async useArchive() { if (!offered || busy()) wrong('this archive'); await inLine(discard); keep({ site: offered, running: null, failed: null }); const dir = offered; offered = null; job = null; await inLine(() => mslides(['site', 'status', '--site', dir], { limit: MINUTE })); return { ok: true }; },
   /** Opens one of a few fixed addresses in the browser. */
   async open({ what, slug }) {
     const { site } = await ACTIONS.overview();
