@@ -59,7 +59,9 @@ mslides site push                    # shows what would change, sends nothing
 mslides site push --confirm <version>
 ```
 
-`push` prints the version to confirm; if the archive changes in between, that version is refused. The branch gets one commit without a history and without your name, so nothing that was taken down stays readable there. Copies that others or search engines made cannot be called back.
+`push` prints the version to confirm; if the archive changes in between, that version is refused. The branch gets one commit without a history and without your name.
+
+**Taking a deck down does not guarantee that it is gone.** `unpublish` and the next upload remove it from the web site and from the branch. But GitHub can go on showing the replaced commit to anyone who knows its number, for a time nobody here controls; browsers and GitHub Pages keep pages for a while; and copies that others, search engines or web archives made cannot be called back. So treat everything that was online once as public for good, and never upload something that must be able to disappear. If it happened anyway: change any password or key that was in it, and ask GitHub Support to remove the cached commit.
 
 **Confirmed, uploaded, shown** are three different things, and `mslides site status` tells them apart (`--local` asks nobody):
 
