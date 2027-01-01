@@ -6,14 +6,16 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { engine, page } from './lib/engine.mjs';
 import { closest, errorText, listErrors, MslidesError, MslidesErrors } from './lib/errors.mjs';
+import { confirmDraft, discardDrafts, draftOf, listDrafts, openDraft } from './lib/draft.mjs';
 import { baseOf, readDeck, sameFile, saveDeck } from './lib/files.mjs';
 import { mergeAssets, mergeDeck } from './lib/merge.mjs';
 import { checkBases, parseOps, prepareOps } from './lib/ops.mjs';
 import { preview } from './lib/preview.mjs';
 import { checkSchema } from './lib/schema-check.mjs';
 import { changeSite, findSite, initSite, openSite, planPublish, publishDeck, settings, unpublishDeck } from './lib/site.mjs';
+import { compareDeck, contentOf } from './lib/status.mjs';
 import { tempDir } from './lib/temp.mjs';
-import { upload } from './lib/upload.mjs';
+import { checkConnection, push, readRecord, siteStatus, waiting } from './lib/upload.mjs';
 import { outline, viewSlide } from './lib/view.mjs';
 
 delete process.env.ELECTRON_RUN_AS_NODE; // set by the command inside of the app: only for this process, not for the engine or git
@@ -36,10 +38,15 @@ An archive is a folder with a web page of your slides. Only "site push --confirm
   mslides site set | list | rebuild             change its settings, show what is in it, make its pages again
   mslides site preview                          show it in the browser of this computer   [--port 4321]
   mslides site push                             show what would change online; --confirm <version> sends it
+  mslides site status                           what is confirmed here, uploaded, and shown by the web site   [--local]
+  mslides site check                            is everything there that an upload needs? Sends nothing
   mslides publish  <file>                       put a deck into the archive, or update it at the same address
                      --category Paper|Lecture|Research|Talk --date 2026-12
                      [--tags a,b] [--event …] [--abstract …] [--title …] [--slug …] [--update <slug>] [--new] [--allow <code>]
   mslides unpublish <slug>                      take a deck out of the archive
+  … --draft                                     the same two as a draft: the archive stays as it is until you confirm it
+  mslides site draft [show|preview|confirm|discard] [version]
+  mslides status   <file>                       has the deck changed since it was published?
   --site <folder>, MSLIDES_SITE or the current folder says which archive
 
   --json   answer in JSON: {"ok": true, …} or {"ok": false, "errors": [{code, message, fix, …}]}
@@ -95,28 +102,68 @@ async function edit({ source, spec, out, expected, inPlace, keep }) {
 
 // ---------- the archive ----------
 const reviewLines = (list) => list.map((f) => `  ${f.level === 'allowed' ? 'allowed' : 'look at'} [${f.code}] ${f.n ? `slide ${f.n}: ` : ''}${f.message}`);
+const at = (dir) => `--site ${JSON.stringify(dir)}`;
+/** What a draft tells about itself. `waiting`: what else an upload would change, as far as this computer knows. */
+function draftData(dir, d) {
+  const { format: _f, data: _d, source, ...rest } = d, folder = path.join(dir, '.mslides/drafts', d.version);
+  return { ...rest, stale: !!d.stale, ...(source ? { file: source.file } : {}), page: path.join(folder, 'public', ...(d.kind === 'unpublish' ? [] : [d.slug]), 'index.html'), waiting: waiting(JSON.parse(readFileSync(path.join(folder, 'data/archive.json'), 'utf8')), readRecord(dir, openSite(dir))) };
+}
+const draftLines = (dir, d) => [`draft ${d.version}: ${d.kind === 'unpublish' ? 'take out' : d.updated ? 'update' : 'publish'} "${d.title}" (${d.slug}/)${d.stale ? ' — out of date: the archive has changed, make a new draft' : ''}`];
+const draftNext = (dir, d) => [`The archive is unchanged. Look at it: mslides site draft preview ${d.version} ${at(dir)}`, `Then: mslides site draft confirm ${d.version}, or discard`];
+
 async function publish(file, flags) {
   const dir = findSite(flags.site), source = readDeck(file), { entry } = planPublish(openSite(dir), source.data.deck, flags), temp = tempDir('mslides');
   try {
     const shots = source.data.deck.slides.map((s, i) => ({ n: i + 1, slide: s.id, out: path.join(temp.dir, `${i + 1}.webp`), format: 'webp', scale: i ? 0.375 : 0.75 }));
     const engineResult = await engine('publish', { file: source.path, shots, srgb: true }).catch(numbered(source.data.deck));
-    const allow = (flags.allow ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-    const r = publishDeck(dir, { entry, engineResult, thumbs: shots.map((s) => readFileSync(s.out)), pageDir: path.dirname(page()), file, allow });
+    const allow = (flags.allow ?? '').split(',').map((x) => x.trim()).filter(Boolean), content = contentOf(source.data), { removed } = engineResult;
+    const links = [...new Set(engineResult.slides.flatMap((s) => s.links))];
+    const save = flags.draft && draftOf(({ site, result }) => ({
+      kind: 'publish', slug: entry.slug, title: entry.title, ...result, slides: engineResult.slides.length, leftOut: removed, links, review: site.decks.find((d) => d.slug === entry.slug).review, source: { file: source.path, sha: source.sha, key: content.deck },
+    }));
+    const r = publishDeck(dir, { entry, engineResult, thumbs: shots.map((s) => readFileSync(s.out)), pageDir: path.dirname(page()), file, allow, content, ...(save ? { save } : {}) });
     if (r.stops) throw new MslidesErrors(r.stops.map((f) => new MslidesError(f.code, f.message, `${f.fix} If everyone may see it: --allow ${f.code}`, { slide: f.slide, n: f.n })));
-    const { review, removed, updated, changed, links, site } = r, left = [removed.croppedPictures && `the hidden parts of ${removed.croppedPictures} cropped pictures`, removed.offSlide && `${removed.offSlide} elements beside the slides`].filter(Boolean);
+    const { review, updated, changed, site, draft } = r, left = [removed.croppedPictures && `the hidden parts of ${removed.croppedPictures} cropped pictures`, removed.offSlide && `${removed.offSlide} elements beside the slides`].filter(Boolean);
+    const now = draft && draftData(dir, draft);
     return {
-      data: { site: dir, slug: entry.slug, title: entry.title, updated, ...(changed ? { changed } : {}), slides: engineResult.slides.length, page: path.join(dir, 'public', entry.slug, 'index.html'), leftOut: removed, links, review, online: false },
+      data: { site: dir, slug: entry.slug, title: entry.title, updated, ...(changed ? { changed } : {}), slides: engineResult.slides.length, page: now?.page ?? path.join(dir, 'public', entry.slug, 'index.html'), leftOut: removed, links, review, online: false, ...(now ? { draft: now } : {}) },
       lines: [
-        `${updated ? 'updated' : 'published'} on this computer: "${entry.title}" at ${entry.slug}/ (${engineResult.slides.length} slides${changed ? `; ${changed.added} new, ${changed.changed} changed, ${changed.removed} removed` : ''})`,
+        draft ? `draft ${draft.version}: "${entry.title}" at ${entry.slug}/ (${engineResult.slides.length} slides${changed ? `; ${changed.added} new, ${changed.changed} changed, ${changed.removed} removed` : ''})`
+          : `${updated ? 'updated' : 'published'} on this computer: "${entry.title}" at ${entry.slug}/ (${engineResult.slides.length} slides${changed ? `; ${changed.added} new, ${changed.changed} changed, ${changed.removed} removed` : ''})`,
         `left out: speaker notes${left.length ? `, ${left.join(', ')}` : ''}`,
         ...(review.length ? [`${review.length} to look at before it goes online:`, ...reviewLines(review)] : ['nothing private was found in the text']),
         ...(links.length ? [`links to other pages: ${links.join('  ')}`] : []),
-        `The text inside pictures is not checked: look at every slide. mslides site preview --site ${JSON.stringify(dir)}`,
-        ...(site.remote ? ['Nothing online has changed: that needs "mslides site push".'] : []),
+        ...(draft ? ['The text inside pictures is not checked: look at every slide.', ...draftNext(dir, draft)] : [`The text inside pictures is not checked: look at every slide. mslides site preview ${at(dir)}`]),
+        ...(!draft && site.remote ? ['Nothing online has changed: that needs "mslides site push".'] : []),
       ],
     };
   } finally { temp.remove(); }
 }
+async function show(root, flags) {
+  const port = Number(flags.port ?? 4321);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) usage(`--port ${flags.port} is not possible`, 'For example --port 4321');
+  return `http://localhost:${(await preview(root, port)).address().port}/`;
+}
+const DRAFT = {
+  list: (dir) => { const all = listDrafts(dir); return { data: { site: dir, drafts: all.map((d) => draftData(dir, d)) }, lines: all.length ? all.flatMap((d) => draftLines(dir, d)) : ['there is no draft'] }; },
+  show: (dir, version) => { const { draft } = openDraft(dir, version); return { data: { site: dir, draft: draftData(dir, draft) }, lines: [...draftLines(dir, draft), ...(draft.review?.length ? reviewLines(draft.review) : []), ...draftNext(dir, draft)] }; },
+  preview: async (dir, version, flags) => {
+    const { draft, folder } = openDraft(dir, version), url = await show(path.join(folder, 'public'), flags), first = draft.kind === 'unpublish' ? url : `${url}${draft.slug}/`;
+    return { data: { site: dir, url, page: first, version: draft.version }, lines: [`${first}  (draft ${draft.version}, only on this computer; Ctrl+C ends it)`] };
+  },
+  confirm: (dir, version) => {
+    if (!version) usage('which draft is confirmed has to be said', 'mslides site draft confirm <version>: the version of the draft you looked at');
+    const { draft, already } = confirmDraft(dir, version), site = openSite(dir);
+    return { data: { site: dir, version, slug: draft.slug, kind: draft.kind, already, online: false }, lines: [`confirmed on this computer: ${draft.kind === 'unpublish' ? `"${draft.title}" is out of the archive` : `"${draft.title}" at ${draft.slug}/`}`, ...(site.remote ? [`Nothing online has changed yet. See what would: mslides site push. To send exactly this version: mslides site push --confirm ${version}`] : [])] };
+  },
+  discard: (dir, version) => { const gone = discardDrafts(dir, version); return { data: { site: dir, discarded: gone }, lines: [gone.length ? `discarded ${gone.join(', ')}; the archive is unchanged` : 'there was no draft'] }; },
+};
+const UPLOAD = {
+  'no-remote': 'the archive has no place online yet', never: 'not uploaded yet', uploaded: 'uploaded', waiting: 'there are changes that are not uploaded', failed: 'the last upload failed; what you confirmed is kept, send it again', uploading: 'an upload is running',
+  unknown: 'the last upload was interrupted, and the repository cannot be reached to see whether it arrived', 'online-changed': 'online is something that was not sent from here; nothing will be replaced', 'online-unknown': 'online is another state of this archive, and it is not known where it was sent from', 'online-empty': 'the branch online is empty now', 'not-this-site': 'online is something other than this archive',
+};
+const WEB = { live: 'shows what was uploaded', 'not-yet': 'does not show it yet (this can take some minutes)', unreachable: 'cannot be reached', unchecked: 'not checked' };
+const MARK = { ok: 'ok         ', failed: 'FAILED     ', unconfirmed: 'unconfirmed' };
 const SETTINGS = ['title', 'owner', 'intro', 'home', 'url', 'remote', 'branch'];
 const SITE = {
   init: { flags: SETTINGS, run: (folder, flags) => { const dir = path.resolve(folder); initSite(dir, flags); return { data: { site: dir }, lines: [`made the archive ${dir}`, `public/ is the web page, data/ stays with you. Next: mslides publish <file> --site ${JSON.stringify(dir)} --category … --date …`] }; } },
@@ -132,16 +179,31 @@ const SITE = {
   }) },
   rebuild: { run: (dir) => { changeSite(dir, () => ({})); return { data: { site: dir }, lines: ['made the pages again; the slides are the same'] }; } },
   preview: { flags: ['port'], run: async (dir, site, flags) => {
-    const port = Number(flags.port ?? 4321);
-    if (!Number.isInteger(port) || port < 0 || port > 65535) usage(`--port ${flags.port} is not possible`, 'For example --port 4321');
-    const url = `http://localhost:${(await preview(path.join(dir, 'public'), port)).address().port}/`;
+    const url = await show(path.join(dir, 'public'), flags);
     return { data: { site: dir, url }, lines: [`${url}  (only on this computer; Ctrl+C ends it)`] };
   } },
-  push: { flags: ['confirm'], run: (dir, site, flags) => {
-    const { sent, same, version, to, plan } = upload(dir, site, flags.confirm), review = site.decks.filter((d) => [...plan.add, ...plan.update].includes(d.slug) && d.review.length).map((d) => ({ slug: d.slug, findings: d.review }));
+  draft: { flags: ['port'], args: 2, run: (dir, site, flags, [what = 'list', version]) => {
+    if (!Object.hasOwn(DRAFT, what)) usage(`there is no command "site draft ${what}"`, 'mslides site draft show, preview, confirm or discard');
+    if (flags.port !== undefined && what !== 'preview') usage(`"site draft ${what}" has no option --port`);
+    return DRAFT[what](dir, version, flags);
+  } },
+  push: { flags: ['confirm'], run: async (dir, _site, flags) => {
+    const { site, sent, same, version, to, plan } = await push(dir, flags.confirm), review = site.decks.filter((d) => [...plan.add, ...plan.update].includes(d.slug) && d.review.length).map((d) => ({ slug: d.slug, findings: d.review }));
     const what = [...plan.add.map((s) => `  new      ${s}/`), ...plan.update.map((s) => `  changed  ${s}/`), ...plan.remove.map((s) => `  removed  ${s}/`), `  files: ${plan.files.added} new, ${plan.files.changed} changed, ${plan.files.removed} removed`];
-    return { data: { site: dir, sent, version, to, plan, review }, lines: same ? [`${to.url} is up to date`] : sent ? [`sent to ${to.remote} (${to.branch}): soon at ${to.url}`, ...what]
+    return { data: { site: dir, sent, version, to, plan, review }, lines: same ? [`${to.remote} (${to.branch}) is up to date`] : sent ? [`sent to ${to.remote} (${to.branch}): soon at ${to.url}`, ...what, 'Whether the web site shows it already: mslides site status']
       : [`This would change ${to.url} (${to.remote}, ${to.branch}), for everyone to see:`, ...what, ...review.flatMap((r) => [`${r.slug}/ has something to look at:`, ...reviewLines(r.findings)]), `Nothing was sent. To send exactly this: mslides site push --confirm ${version}`] };
+  } },
+  status: { flags: ['local'], run: async (dir, _site, flags) => {
+    const s = await siteStatus(dir, { ask: !flags.local }), drafts = listDrafts(dir), w = s.waiting;
+    return { data: { site: dir, ...s, drafts: drafts.map((d) => draftData(dir, d)) }, lines: [
+      `confirmed here   version ${s.confirmed.version}`, `repository       ${UPLOAD[s.upload.state]}${s.upload.version ? ` (version ${s.upload.version}${s.upload.at ? `, ${s.upload.at}` : ''})` : ''}`,
+      `web site         ${WEB[s.web.state]}`, ...(w ? [...w.add.map((x) => `  not uploaded yet: ${x}/`), ...w.update.map((x) => `  changed since the upload: ${x}/`), ...w.remove.map((x) => `  still online: ${x}/`)] : []),
+      ...drafts.flatMap((d) => draftLines(dir, d)), ...(s.upload.problem ? [`[${s.upload.problem.code}] ${s.upload.problem.message}`, `  fix: ${s.upload.problem.fix}`] : []),
+    ] };
+  } },
+  check: { run: async (dir) => {
+    const steps = await checkConnection(dir), ready = steps.every((s) => s.state !== 'failed');
+    return { data: { site: dir, ready, steps }, lines: [...steps.flatMap((s) => [`${MARK[s.state]}  ${s.what}: ${s.message}`, ...(s.fix ? [`             fix: ${s.fix}`] : [])]), 'Nothing was sent.'] };
   } },
 };
 
@@ -202,21 +264,35 @@ const COMMANDS = {
     return { data: { pictures: shots.map(({ n, slide, out }) => ({ n, slide, file: out })), ...(sheet ? { sheet } : {}) }, lines: [...shots.map((s) => s.out), ...(sheet ? [sheet] : [])] };
   } },
   schema: { args: [0, 0], run: () => { const schema = readJson('mslides.schema.json'); return { data: { schema }, lines: [JSON.stringify(schema, null, 1)] }; } },
-  publish: { args: [1, 1], flags: ['site', 'title', 'date', 'category', 'tags', 'event', 'abstract', 'slug', 'update', 'new', 'allow'], run: ([file], flags) => publish(file, flags) },
-  unpublish: { args: [1, 1], flags: ['site'], run: ([slug], flags) => {
+  publish: { args: [1, 1], flags: ['site', 'title', 'date', 'category', 'tags', 'event', 'abstract', 'slug', 'update', 'new', 'allow', 'draft'], run: ([file], flags) => publish(file, flags) },
+  unpublish: { args: [1, 1], flags: ['site', 'draft'], run: ([slug], flags) => {
     const dir = findSite(flags.site);
     openSite(dir);
-    const { result } = unpublishDeck(dir, slug);
+    const save = flags.draft ? draftOf(({ result }) => ({ kind: 'unpublish', slug, title: result.title })) : undefined, { result, draft } = unpublishDeck(dir, slug, save);
+    if (draft) return { data: { site: dir, slug, title: result.title, draft: draftData(dir, draft) }, lines: [`draft ${draft.version}: "${result.title}" is taken out of the archive`, ...draftNext(dir, draft)] };
     return { data: { site: dir, removed: slug, title: result.title }, lines: [`"${result.title}" is out of the archive. Its address stays reserved for it. Your file is untouched.`, 'If it is online, it disappears there with the next "mslides site push".'] };
   } },
-  site: { args: [1, 2], flags: ['site', 'title', 'owner', 'intro', 'home', 'url', 'remote', 'branch', 'port', 'confirm'], run: ([what, folder], flags) => {
-    const own = Object.hasOwn(SITE, what) ? SITE[what] : usage(`there is no command "site ${what}"`, 'mslides site init, set, list, rebuild, preview or push');
+  status: { args: [1, 1], flags: ['site'], run: async ([file], flags) => {
+    const dir = findSite(flags.site), source = readDeck(file), site = openSite(dir), { id, title } = source.data.deck, entry = id && site.decks.find((d) => d.deckId === id);
+    const online = waiting(site, readRecord(dir, site)), draft = listDrafts(dir).find((d) => !d.stale && d.source?.file === source.path);
+    if (!entry) {
+      const was = id && site.retired.find((r) => r.deckId === id)?.slug, similar = site.decks.find((d) => d.title.trim().toLowerCase() === String(title).trim().toLowerCase())?.slug, still = !!was && !!online?.remove.includes(was);
+      return { data: { site: dir, state: 'not-published', ...(was ? { retired: was, stillOnline: still } : {}), ...(similar ? { similar } : {}), ...(draft ? { draft: draft.version } : {}) }, lines: ['not published', ...(still ? [`${was}/ was taken out here, but the repository still has it: mslides site push`] : []), ...(similar ? [`"${similar}" has the same title: this may be a copy of it (publish --update ${similar})`] : [])] };
+    }
+    const state = await compareDeck(dir, entry, source), uploaded = !!online && !online.add.includes(entry.slug) && !online.update.includes(entry.slug), stage = uploaded ? 'uploaded' : 'confirmed';
+    return { data: { site: dir, state, slug: entry.slug, title: entry.title, published: entry.published, updated: entry.updated, stage, ...(site.url ? { url: `${site.url}${entry.slug}/` } : {}), ...(draft ? { draft: draft.version } : {}) }, lines: [
+      { current: 'published, and nothing visible has changed since', changed: 'changed since it was published', unknown: 'not known: another version of mslides drew the published slides. Publish it again to be sure' }[state],
+      `${entry.slug}/  ${uploaded ? 'uploaded' : 'confirmed on this computer, not uploaded yet'}`, 'Whether the web site shows it: mslides site status',
+    ] };
+  } },
+  site: { args: [1, 3], flags: ['site', 'title', 'owner', 'intro', 'home', 'url', 'remote', 'branch', 'port', 'confirm', 'local'], run: ([what, folder, version], flags) => {
+    const own = Object.hasOwn(SITE, what) ? SITE[what] : usage(`there is no command "site ${what}"`, 'mslides site init, set, list, rebuild, preview, draft, push, status or check');
     const other = Object.keys(flags).find((k) => k !== 'site' && !own.flags?.includes(k));
     if (other) usage(`"site ${what}" has no option --${other}`);
-    if ((what === 'init') !== !!folder) usage(`"site ${what}" is used differently`, what === 'init' ? 'mslides site init <folder>' : `mslides site ${what} --site <folder>`);
+    if (own.args !== 2 && ((what === 'init') !== !!folder || version !== undefined)) usage(`"site ${what}" is used differently`, what === 'init' ? 'mslides site init <folder>' : `mslides site ${what} --site <folder>`);
     if (what === 'init') return own.run(folder, flags);
     const dir = findSite(flags.site);
-    return own.run(dir, openSite(dir), flags);
+    return own.run(dir, openSite(dir), flags, [folder, version]);
   } },
   docs: { args: [0, 1], run: ([name = 'guide']) => {
     const files = { guide: 'AI_GUIDE.md', format: 'FORMAT_SPEC.md', layouts: 'LAYOUTS.md', publishing: 'PUBLISHING.md' };
@@ -230,7 +306,7 @@ const print = (s) => process.stdout.write(`${s}\n`);
 async function main(argv) {
   const json = argv.includes('--json');
   try {
-    const options = { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, ...Object.fromEntries(['full', 'force', 'in-place', 'no-backup', 'no-base', 'info', 'sheet', 'new'].map((k) => [k, { type: 'boolean' }])), ...Object.fromEntries(['out', 'scale', 'site', 'title', 'date', 'category', 'tags', 'event', 'abstract', 'slug', 'update', 'allow', 'owner', 'intro', 'home', 'url', 'remote', 'branch', 'port', 'confirm'].map((k) => [k, { type: 'string' }])) };
+    const options = { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, ...Object.fromEntries(['full', 'force', 'in-place', 'no-backup', 'no-base', 'info', 'sheet', 'new', 'draft', 'local'].map((k) => [k, { type: 'boolean' }])), ...Object.fromEntries(['out', 'scale', 'site', 'title', 'date', 'category', 'tags', 'event', 'abstract', 'slug', 'update', 'allow', 'owner', 'intro', 'home', 'url', 'remote', 'branch', 'port', 'confirm'].map((k) => [k, { type: 'string' }])) };
     // Ids of slides may begin with "-". There are no short options but -h, so those are not options.
     const hide = (a) => (/^-[^-]/.test(a) && a !== '-h' ? `\0${a}` : a), bare = (a) => (typeof a === 'string' ? a.replace('\0', '') : a);
     let parsed;

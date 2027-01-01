@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { closest, MslidesError } from './errors.mjs';
 import { lock, sha } from './files.mjs';
 import { deckPage, libraryPage, missingPage } from './pages.mjs';
-import { inspect } from './privacy.mjs';
+import { hasPassword, inspect } from './privacy.mjs';
 
 /**
  * An archive is a folder with two halves:
  *   data/     private: archive.json (entries, settings) and decks/<slug>.json (the slides as they were published)
  *   public/   what visitors get, and nothing else. Made from data/ as a whole on every change.
+ * Beside them .mslides/ has the drafts and the record of uploads (private.mjs). Only files of public/ can ever be sent.
  * Slides are drawn once, when their deck is published. Later versions of the app or of the viewer never draw them again.
  * Nothing in this file goes online: that is cli/lib/upload.mjs.
  */
@@ -34,7 +35,7 @@ export function findSite(given) {
   return stop('no-site', 'no archive is given', 'Add --site <folder>, set MSLIDES_SITE, or work inside the folder of the archive. "mslides site init <folder>" makes a new one.');
 }
 /** An interrupted change is finished (it was complete) or thrown away (it was not). */
-function recover(dir) {
+export function recover(dir) {
   const next = path.join(dir, '.next'), old = path.join(dir, '.old');
   if (fs.existsSync(path.join(next, 'ready'))) for (const half of ['public', 'data']) {
     if (!fs.existsSync(path.join(next, half))) continue;
@@ -55,7 +56,7 @@ export function openSite(dir) {
 
 // ---------- making the public half ----------
 export function listFiles(dir, at = '') { return fs.readdirSync(path.join(dir, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listFiles(dir, path.posix.join(at, e.name)) : [path.posix.join(at, e.name)])).sort(); }
-const manifestOf = (dir) => Object.fromEntries(listFiles(dir).map((f) => [f, sha(fs.readFileSync(path.join(dir, f)))]));
+export const manifestOf = (dir) => Object.fromEntries(listFiles(dir).map((f) => [f, sha(fs.readFileSync(path.join(dir, f)))]));
 export const versionOf = (manifest) => sha(JSON.stringify(manifest)).slice(0, 10);
 
 /** `added`: files that are new in this change, by their public path → Buffer. All others come from the archive as it is. */
@@ -93,24 +94,40 @@ function buildPublic(out, dir, site, added, recordOf) {
  * `change(site)` gets a copy of the archive and returns { files, records } to add. `beforeSwap` is for tests.
  */
 export function changeSite(dir, change, { beforeSwap } = {}) {
-  const free = lock(path.join(dir, 'archive')), next = path.join(dir, '.next');
+  return withArchive(dir, () => replaceSite(dir, (next) => buildSite(dir, next, change), beforeSwap));
+}
+/** The archive as it is now, for one program at a time. */
+export function withArchive(dir, work) {
+  const free = lock(path.join(dir, 'archive'));
+  try { recover(dir); return work(); } finally { free(); }
+}
+/** Both halves of the archive with the change, in the folder `out`. The archive itself is only read. */
+export function buildSite(dir, out, change) {
+  const site = json(path.join(dir, 'data/archive.json')), { files = {}, records = {}, result } = change(site) ?? {};
+  buildPublic(path.join(out, 'public'), dir, site, files, (slug) => records[slug] ?? json(recordFile(dir, slug)));
+  site.files = manifestOf(path.join(out, 'public'));
+  for (const d of site.decks) if (records[d.slug]) write(recordFile(out, d.slug), JSON.stringify(records[d.slug])); else copy(recordFile(dir, d.slug), recordFile(out, d.slug));
+  write(path.join(out, 'data/archive.json'), pretty(site));
+  return { site, result };
+}
+/** `fill(next)` makes both halves beside the old ones. Until the file "ready" is there, nothing has happened; from then on it will be finished. */
+export function replaceSite(dir, fill, beforeSwap) {
+  const next = path.join(dir, '.next');
   try {
-    recover(dir);
-    const site = json(path.join(dir, 'data/archive.json')), { files = {}, records = {}, result } = change(site) ?? {};
-    const recordOf = (slug) => records[slug] ?? json(recordFile(dir, slug));
-    buildPublic(path.join(next, 'public'), dir, site, files, recordOf);
-    site.files = manifestOf(path.join(next, 'public'));
-    for (const d of site.decks) if (records[d.slug]) write(recordFile(next, d.slug), JSON.stringify(records[d.slug])); else copy(recordFile(dir, d.slug), recordFile(next, d.slug));
-    write(path.join(next, 'data/archive.json'), pretty(site));
+    const made = fill(next);
     write(path.join(next, 'ready'), '');
     beforeSwap?.();
-    recover(dir);
-    return { site, result };
-  } catch (e) { if (!fs.existsSync(path.join(next, 'ready'))) fs.rmSync(next, { recursive: true, force: true }); throw e; } finally { free(); }
+    try { recover(dir); } catch (e) { stop('interrupted', `the change is complete but could not take its place yet (${e.code ?? e.message})`, 'Nothing is lost: the next mslides command for this archive finishes it.'); }
+    return made;
+  } catch (e) { if (!fs.existsSync(path.join(next, 'ready'))) fs.rmSync(next, { recursive: true, force: true }); throw e; }
 }
+/** The names a public file can have. Whatever else lies in public/ is never sent, even if it were in the list of the archive. */
+const PUBLIC = [/^(?:index|404)\.html$/, /^(?:search|site)\.json$/, /^\.nojekyll$/, /^ui\/\w+\/[a-z]+\.(?:css|js)$/, /^r\/\w+\/slide\.css$/, /^fonts\/[\w.-]+\.(?:woff2?|ttf|otf|txt)$/, /^assets\/\w+\.(?:webp|svg)$/, /^[a-z0-9]+(?:-[a-z0-9]+)*\/(?:index\.html|t\/\d+\.webp)$/];
 /** What lies in public/ has to be exactly what was made: nothing dropped in by hand, nothing missing or edited. */
 export function checkPublic(dir, site) {
   const now = manifestOf(path.join(dir, 'public')), wrong = [...new Set([...Object.keys(now), ...Object.keys(site.files)])].filter((f) => now[f] !== site.files[f] && path.basename(f) !== '.DS_Store');
+  const odd = Object.keys(site.files).filter((f) => !PUBLIC.some((re) => re.test(f)) || !fs.lstatSync(path.join(dir, 'public', f), { throwIfNoEntry: false })?.isFile());
+  if (!wrong.length && odd.length) stop('not-public', `public/ has something that is no part of a web page: ${odd.slice(0, 3).join(', ')}`, 'Run "mslides site rebuild": it makes public/ again from the archive.');
   if (wrong.length) stop('site-changed', `files in public/ were changed by hand: ${wrong.slice(0, 3).join(', ')}${wrong.length > 3 ? ` and ${wrong.length - 3} more` : ''}`, 'Run "mslides site rebuild": it makes public/ again from the archive.');
 }
 
@@ -123,7 +140,7 @@ export function settings(flags) {
   if (flags.home !== undefined) s.home = flags.home && webAddress(flags.home, 'home');
   if (flags.url !== undefined) s.url = flags.url && webAddress(flags.url, 'url').replace(/([^/])$/, '$1/');
   if (flags.branch !== undefined) s.branch = /^[\w][\w./-]*$/.test(flags.branch) && !flags.branch.includes('..') ? flags.branch : stop('usage', `"${flags.branch}" is not the name of a branch`, 'For example --branch main');
-  if (flags.remote !== undefined) s.remote = /^https?:\/\/[^/]*@/.test(flags.remote) ? stop('usage', '--remote contains a password or name', 'Give the address without it; git signs in by itself.') : /^-|::/.test(flags.remote) ? stop('usage', '--remote is not a git address', 'For example https://github.com/<organisation>/<name>.git') : flags.remote;
+  if (flags.remote !== undefined) s.remote = hasPassword(flags.remote) ? stop('usage', '--remote contains a password or name', 'Give the address without it; git signs in by itself.') : /^-|::/.test(flags.remote) ? stop('usage', '--remote is not a git address', 'For example https://github.com/<organisation>/<name>.git') : flags.remote;
   return s;
 }
 export function initSite(dir, flags) {
@@ -167,7 +184,9 @@ export function planPublish(site, deck, flags) {
   return { old, entry };
 }
 
-export function publishDeck(dir, { entry, engineResult, thumbs, pageDir, file, allow = [], beforeSwap }) {
+export const recordFrom = ({ slides, css, fonts, files }) => ({ css: sha(css).slice(0, 10), fonts, assets: Object.keys(files).sort(), slides: slides.map(({ id, title, text, html, links }) => ({ id, title, text, html, links })) });
+/** `save` puts the change into the archive, or into a draft (draft.mjs). `content`: see status.mjs. */
+export function publishDeck(dir, { entry, engineResult, thumbs, pageDir, file, allow = [], content, save = changeSite }) {
   const { slides, css, fonts, files, removed } = engineResult, cssName = sha(css).slice(0, 10);
   const drawings = Object.entries(files).filter(([n]) => n.endsWith('.svg')).map(([name, b]) => ({ name, text: Buffer.from(b, 'base64').toString('utf8') }));
   const findings = inspect({ slides, meta: entry, drawings }), stops = findings.filter((f) => f.level === 'stop' && !allow.includes(f.code));
@@ -177,23 +196,23 @@ export function publishDeck(dir, { entry, engineResult, thumbs, pageDir, file, a
   for (const f of fonts) added[`fonts/${f}`] = fs.readFileSync(path.join(pageDir, 'assets', f));
   for (const [n, b] of Object.entries(files)) added[`assets/${n}`] = plainWebp(n, Buffer.from(b, 'base64'));
   thumbs.forEach((b, i) => { added[`${entry.slug}/t/${i + 1}.webp`] = plainWebp('.webp', b); });
-  const record = { css: cssName, fonts, assets: Object.keys(files).sort(), slides: slides.map(({ id, title, text, html, links }) => ({ id, title, text, html, links })) };
-  const { site, result } = changeSite(dir, (s) => {
+  const record = recordFrom(engineResult);
+  const { site, result, draft } = save(dir, (s) => {
     const i = s.decks.findIndex((d) => d.slug === entry.slug), was = s.decks[i], now = new Date().toISOString();
     if (!was && entry.deckId && s.decks.some((d) => d.deckId === entry.deckId)) stop('changed-while-working', 'the archive was changed by someone else meanwhile', 'Run the command again.');
-    const before = was && recordOf(dir, entry.slug), deck = { ...entry, slides: slides.length, published: was?.published ?? now, updated: now, source: path.resolve(file), review };
+    const before = was && recordOf(dir, entry.slug), deck = { ...entry, slides: slides.length, published: was?.published ?? now, updated: now, source: path.resolve(file), review, ...(content ? { content } : {}) };
     const changed = !was ? null : { added: 0, changed: 0, removed: 0 };
     if (before) { const o = new Map(before.slides.map((x) => [x.id, x.html])); for (const x of record.slides) if (!o.has(x.id)) changed.added++; else if (o.get(x.id) !== x.html) changed.changed++; changed.removed = before.slides.filter((x) => !record.slides.some((y) => y.id === x.id)).length; }
     if (i < 0) s.decks.push(deck); else s.decks[i] = deck;
     s.retired = s.retired.filter((r) => r.slug !== entry.slug);
     return { files: added, records: { [entry.slug]: record }, result: { updated: !!was, changed } };
-  }, { beforeSwap });
-  return { site, review, removed, ...result, links: [...new Set(slides.flatMap((s) => s.links))] };
+  });
+  return { site, review, removed, draft, ...result, links: [...new Set(slides.flatMap((s) => s.links))] };
 }
-const recordOf = (dir, slug) => json(recordFile(dir, slug));
+export const recordOf = (dir, slug) => json(recordFile(dir, slug));
 
-export function unpublishDeck(dir, slug) {
-  return changeSite(dir, (s) => {
+export function unpublishDeck(dir, slug, save = changeSite) {
+  return save(dir, (s) => {
     const i = s.decks.findIndex((d) => d.slug === slug);
     if (i < 0) stop('unknown-deck', `there is no published deck "${slug}"`, s.decks.length ? `Published are: ${s.decks.map((d) => d.slug).join(', ')}` : 'Nothing is published.');
     const [gone] = s.decks.splice(i, 1);

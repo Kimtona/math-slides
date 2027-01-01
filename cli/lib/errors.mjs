@@ -19,7 +19,10 @@ export class MslidesErrors extends Error {
 
 const FIELDS = ['code', 'message', 'fix', 'op', 'operation', 'field', 'line', 'slide', 'n', 'el', 'details'];
 const plain = (e) => Object.fromEntries(FIELDS.filter((k) => e[k] !== undefined).map((k) => [k, e[k]]));
-export const listErrors = (e) => (e instanceof MslidesErrors ? e.errors.map(plain)
+const DISK = { ENOSPC: 'the disk is full', EDQUOT: 'the disk is full', EACCES: 'it may not be written or read', EPERM: 'it may not be written or read', EROFS: 'it is write-protected', EIO: 'the disk does not answer' };
+/** What the system says about a file, as an error somebody can act on. Everything is made beside the old files first, so those are still whole. */
+const disk = (e) => (DISK[e?.code] && e.syscall ? new MslidesError('cannot-write', `${DISK[e.code]}${e.path ? `: ${e.path}` : ''}`, 'Nothing was changed. Check the free space and the permissions, then try again.') : e);
+export const listErrors = (error, e = disk(error)) => (e instanceof MslidesErrors ? e.errors.map(plain)
   : [e instanceof MslidesError ? plain(e) : { code: 'internal', message: String(e?.stack ?? e), fix: 'This is a fault of mslides. Nothing was written. Please report it.' }]);
 
 export function errorText(e) {

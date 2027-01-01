@@ -12,6 +12,12 @@ const REVIEW = [
   ['phone', /(?<![\d.])(?:\+\d{1,3}[-. ]?\(?\d{1,4}\)?(?:[-. ]?\d{3,4}){2}|01[016789][-. ]?\d{3,4}[-. ]?\d{4}|0\d{1,2}-\d{3,4}-\d{4})(?![\d.])/g, 'a phone number'],
   ['student-id', /(?<![\d.])(?:19|20)\d{8}(?![\d.])/g, 'a number like a student ID'],
 ];
+const KEY = STOP[1][1];
+/** An address with a name or password in it. The `git@` of ssh is neither. */
+export const hasPassword = (address) => /^https?:\/\/[^/]*@/i.test(address) || /^[a-z+]+:\/\/[^/@]*:[^/@]*@/i.test(address) || /[?&][\w-]*(?:token|secret|password|key)=/i.test(address) || address.search(KEY) >= 0;
+/** What other programs say may contain how they signed in. None of that is shown or written down. */
+export const redact = (text) => String(text).replace(/([a-z+]+:\/\/)[^/\s'"@]*@/gi, '$1').replace(KEY, '…')
+  .replace(/\b((?:bearer|basic) +)[\w.~+/=-]{6,}/gi, '$1…').replace(/((?:authorization|password|passwd|token|secret|api_?key)["']?[:=] *)[^\s'"&]+/gi, '$1…');
 const PRIVATE_HOST = /^(?:localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[::1\]|.*\.(?:local|internal|lan)$)/i;
 const SHARED = /^(?:docs|drive)\.google\.com$|(?:^|\.)(?:notion\.(?:so|site)|dropbox\.com|1drv\.ms|sharepoint\.com|overleaf\.com)$/i;
 const cut = (s) => (s.length > 60 ? `${s.slice(0, 60)}…` : s);

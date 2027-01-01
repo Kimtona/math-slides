@@ -15,7 +15,8 @@
 | CI | Mac 3대로 나눠 실행. Full CI 기록이 10회쯤 쌓이면 1·2·3대를 다시 비교 |
 | 저장 잠금 안내, 저장 경로 통합, `⌘S` 수정 | `main`에 병합 |
 | 3-2. 앱에 `mslides` 내장 | `main`에 병합. 내려받은 앱은 한 번 열어 macOS 승인을 해야 안의 명령도 실행됨(사용자가 확인) |
-| 3-3 ~ 3-5. 게시 초안과 기록, 게시 화면, 전체 검증 | 시작 전 |
+| 3-3. 게시 초안, 업로드 기록, 상태와 연결 검사 | `feature/publish-drafts`에 구현. `main` 병합은 승인 전 |
+| 3-4, 3-5. 게시 화면, 전체 검증 | 시작 전 |
 
 저장이 잠금 때문에 거부될 때의 복구 방법: `docs/PROJECT_STATUS.md`의 "When saving is refused because of a lock".
 

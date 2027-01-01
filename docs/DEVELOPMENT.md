@@ -89,12 +89,13 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 |---|---|
 | `cli/engine/publish.ts` | slides as HTML from the print DOM of the app: `pictures.ts` (visible part only, painted anew), `freeze.ts` (line breaks and heights are written down, so Safari shows the same lines), `slide-css.ts` (the rules in use, limited to `.sheet`), `hidden.ts` (what cannot be seen but read) |
 | `cli/lib/site.mjs`, `privacy.mjs`, `pages.mjs` | the archive folder and its changes, the rules for text and links, the HTML around the slides |
-| `cli/lib/preview.mjs`, `upload.mjs` | the server for this computer; the only code that sends something out |
+| `cli/lib/draft.mjs`, `status.mjs`, `private.mjs` | drafts in `.mslides/drafts`, whether a deck has changed since it was published, the folder that never goes online |
+| `cli/lib/preview.mjs`, `upload.mjs`, `git.mjs` | the server for this computer; the only code that sends something out, its record and the connection check; how git is run |
 | `cli/site/` | the library and the viewer: plain CSS and JS without a build |
 
 - **Themes.** Every color of the pages is a variable in `cli/site/theme.css`; a theme is another set of values. The names begin with `--a-`, and `.sheet` starts from `all: initial` with values of its own, so no theme can reach a slide. `tests/cli-site-view.mjs` changes every variable and compares the slides pixel by pixel. New colors belong into `theme.css`.
 - **Published slides are never drawn again.** `data/decks/<slug>.json` keeps their HTML, `r/<hash>/slide.css` their style. A new `mslides` only changes `ui/<hash>/` and the HTML around the slides, so changes of the viewer have to keep working with the `.sheet` of older versions.
-- Tests: `tests/cli-site.mjs` (the command, privacy, damage, upload to a git folder on this computer), `tests/cli-site-view.mjs` (pages in a window: slides against `mslides render`, viewer, library, small screens). `SITE_VERBOSE=1` prints the difference of every slide.
+- Tests: `tests/cli-site.mjs` (the command, privacy, damage, upload to a git folder on this computer), `tests/cli-draft.mjs` (drafts; `site-steps.mjs` stops a change before every single write, by a kill and by a full disk), `tests/cli-upload.mjs [part]` (kills, cut connections, two computers, sign-in; git folders and servers on this computer only), `tests/cli-site-view.mjs` (pages in a window: slides against `mslides render`, viewer, library, small screens). `SITE_VERBOSE=1` prints the difference of every slide.
 
 **Shipping it (planned, not started).** `mslides` is to come with the app: whoever has MathSlides installed needs no Node.js, no Electron and no source code for it. See "Planned: `mslides` inside the app" in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). `dist-cli` could also become an npm package (`"private": true` keeps it from being published), but that needs Node.js and fetches Electron (about 300 MB).
 

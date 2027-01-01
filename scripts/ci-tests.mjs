@@ -13,13 +13,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** Files in tests/ that are parts of other tests. Everything else there has to be in `npm test`. */
-const HELPERS = ['cli-command.mjs', 'electron-env.mjs', 'site-deck.mjs', 'site-view.cjs', 'tmp-utils.mjs'];
+const HELPERS = ['cli-command.mjs', 'electron-env.mjs', 'site-deck.mjs', 'site-steps.mjs', 'site-view.cjs', 'tmp-utils.mjs'];
 
 /** Needs no Electron and no macOS. */
 const QUICK = ['tmp-cleanup', 'current-slide', 'layout-engine', 'layout-compat', 'layout-remap', 'slide-split', 'typography', 'design-tokens', 'block-line-size', 'line-snap', 'user-prefs-model', 'link-url', 'image-radius-model', 'quick-draw-model', 'table-model', 'math-leaf-color', 'config-model', 'cli-model', 'file-lock'].map((t) => `node tests/${t}.mjs`);
 
 /** Seconds on a CI machine. Only for an even division: a wrong or missing number makes a part longer, never a test disappear. */
-const SECONDS = { 'rich-text': 274, table: 142, 'layout-editing': 113, 'file-conflicts': 110, 'layout-stability': 88, 'math-leaf-drag': 75, 'color-opacity': 57, 'cli-site-view': 54, 'config-sizes': 46, 'cli-edit': 41, 'markdown-divider': 38, hyperlinks: 37, 'design-ui': 36, 'layout-anchor': 33, 'cli-site': 32, 'layout-drag': 31, 'opacity-links': 31, 'user-prefs': 27, 'layout-ui': 27, config: 26, 'file-lock': 16, settings: 25, 'image-radius': 23, links: 22, 'layout-overflow': 20, 'saved-colors': 20, 'layout-export': 19, caption: 19, 'math-favorites': 19, 'emoji-tool': 15, integration: 15, 'math-leaf-color-ui': 15, 'cli-gui': 12, 'color-opacity-build': 11, 'links-build': 8 };
+const SECONDS = { 'rich-text': 274, table: 142, 'layout-editing': 113, 'file-conflicts': 110, 'layout-stability': 88, 'math-leaf-drag': 75, 'color-opacity': 57, 'cli-site-view': 54, 'cli-draft': 150, 'cli-upload': 90, 'config-sizes': 46, 'cli-edit': 41, 'markdown-divider': 38, hyperlinks: 37, 'design-ui': 36, 'layout-anchor': 33, 'cli-site': 32, 'layout-drag': 31, 'opacity-links': 31, 'user-prefs': 27, 'layout-ui': 27, config: 26, 'file-lock': 16, settings: 25, 'image-radius': 23, links: 22, 'layout-overflow': 20, 'saved-colors': 20, 'layout-export': 19, caption: 19, 'math-favorites': 19, 'emoji-tool': 15, integration: 15, 'math-leaf-color-ui': 15, 'cli-gui': 12, 'color-opacity-build': 11, 'links-build': 8 };
 const nameOf = (test) => test.match(/^node tests\/([\w-]+)\.mjs$/)?.[1];
 const cost = (test) => SECONDS[nameOf(test)] ?? (QUICK.includes(test) ? 1 : 30);
 

@@ -2,7 +2,7 @@
 
 `mslides` turns decks into an archive: a library page with search, and a page for every deck where the slides look like in MathSlides, with text that can be selected and links that work. An archive is a plain folder; any host for static files can show it.
 
-**Two separate steps.** `publish`, `unpublish` and everything else change only the folder on this computer. `site push --confirm` is the single command that sends anything online. An AI assistant must not run it, and must not publish a deck, unless the person has named that deck and agreed.
+**Separate steps.** `publish`, `unpublish` and everything else change only the folder on this computer; with `--draft` not even the archive changes before the draft is confirmed. `site push --confirm` is the single command that sends anything online. An AI assistant must not run it, and must not publish a deck, unless the person has named that deck and agreed.
 
 ```bash
 mslides site init ~/slides --title Slides --owner "Name" --home https://example.org
@@ -29,6 +29,18 @@ Run `publish` again after editing: the same deck (the same `deck.id`) is **updat
 
 `mslides unpublish <slug>` takes a deck out, with the pictures and fonts only it used. Its address stays reserved, so an old link never leads to another deck; the same deck gets it back.
 
+## Draft, look, confirm
+
+```bash
+mslides publish talk.mslides --draft          # or: mslides unpublish <slug> --draft
+mslides site draft preview <version>          # the page exactly as it would be
+mslides site draft confirm <version>          # or: mslides site draft discard
+```
+
+The version is the fingerprint of every public file. The preview, the confirmation and `site push --confirm <version>` use the same one: what was seen is what is sent, or the command stops. It also stops when something visible in the deck (`deck-changed`), the archive (`archive-changed`) or the draft (`draft-changed`) is different from what was previewed: make a new draft and look again. A stopped command leaves the archive as it was.
+
+`mslides status talk.mslides` says whether the deck has changed since it was published: `not-published`, `current`, `changed`, or `unknown` (another version of mslides drew the published slides and it cannot be told). Only what visitors see counts: no speaker notes, nothing beside the slide, no hidden parts of pictures.
+
 ## What visitors get, and what they do not
 
 Never included: speaker notes, the file itself, the parts of pictures that are cropped away, elements beside the slide, data inside picture files (place, camera, author), comments in LaTeX and SVG, names and paths of files, `deck.id`. Pictures are painted anew, at most twice as large as shown. PDF is not offered.
@@ -47,7 +59,23 @@ mslides site push                    # shows what would change, sends nothing
 mslides site push --confirm <version>
 ```
 
-`push` prints the version to confirm; if the archive changes in between, that version is refused. The branch gets one commit without a history and without your name, so nothing that was taken down stays readable there. Copies that others or search engines made cannot be called back. A branch that holds something else is never overwritten.
+`push` prints the version to confirm; if the archive changes in between, that version is refused. The branch gets one commit without a history and without your name, so nothing that was taken down stays readable there. Copies that others or search engines made cannot be called back.
+
+**Confirmed, uploaded, shown** are three different things, and `mslides site status` tells them apart (`--local` asks nobody):
+
+| | |
+|---|---|
+| `confirmed` | the version in the archive on this computer |
+| `upload.state` | `never`, `waiting` (confirmed, not sent yet), `uploading`, `uploaded`, `failed`, `unknown` (interrupted, and the repository cannot be asked), `online-changed`, `online-unknown`, `online-empty`, `not-this-site`, `no-remote` |
+| `web.state` | `live` (the web site shows what was uploaded), `not-yet` (this can take some minutes), `unreachable`, `unchecked` |
+
+**Only what was sent from here is ever replaced.** mslides remembers the commit of its last upload, and the server replaces exactly that one or nothing. If anything else is online (`online-changed`, `online-unknown`), nothing is sent, and there is no option to do it anyway. On a second computer, go on with a copy of the newest archive folder.
+
+**When an upload fails**, what you confirmed stays in the archive. Send it again with the same `site push --confirm <version>`. If the connection ended in the middle (`upload-unknown`), `site status` finds out later whether it arrived; nothing is sent twice.
+
+`mslides site check` looks at git, the address, the repository and the right to write, and sends nothing. What it cannot find out it calls `unconfirmed`: the right to write on servers other than GitHub, and the rules of the branch.
+
+`.mslides/` in the archive has the drafts and the record of uploads. It never goes online, and git ignores it. mslides leaves signing in to git: it never asks for a password or token, and removes them from what git says.
 
 Keep the folder: `data/` has the entries and the published slides and is never sent. `public/` is made from it (`mslides site rebuild`).
 
