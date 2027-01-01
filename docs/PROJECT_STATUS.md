@@ -97,7 +97,7 @@ Export menu → `웹에 게시…`. `electron/publish.cjs` (main process), `src/
 - Findings are allowed one by one. What was allowed for the published version stays allowed for the same text on the same slide.
 - Only in the app for macOS: the app for Windows has no `mslides`, and its menu shows nothing of this.
 
-**Smallest window** (`electron/windowSize.cjs`): 1120 × 640, before 900 × 600. Measured with short and long titles and file names, the toolbar is whole from 1080 px; below that its names wrap. `tests/window-size.mjs` measures it again and fails when less than 12 px are left. The window is never larger than the screen. At the largest text size of a 13-inch MacBook Air (1024 px wide) it therefore takes the whole width, and two names in the toolbar still wrap there.
+**Smallest window** (`electron/windowSize.cjs`): 1120 × 640, before 900 × 600. Measured with short and long titles and file names, the toolbar is whole from 1080 px; below that its names wrap. `tests/window-size.mjs` measures it again and fails when less than 12 px are left. The window is never larger than the screen. At the largest text size of a 13-inch MacBook Air (1024 px wide) it therefore takes the whole width, and two names in the toolbar still wrap there. This is a known limit, accepted on 2027-01-01: the smallest size stays as it is.
 
 Not tried with the real GitHub: signing in, uploading, and whether GitHub Pages turns itself on for a new repository (3-5).
 
