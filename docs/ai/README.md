@@ -20,7 +20,7 @@ It is inside of the MathSlides app for macOS (versions after 1.5.0). Nothing els
 "/Applications/MathSlides.app/Contents/Resources/bin/mslides" docs
 ```
 
-- **Open MathSlides once by hand first** and approve it, as for every app from the internet ([how](../../README.md#installation)). Until then macOS may stop the command, too.
+- **Open MathSlides once by hand first** and approve it, as for every app from the internet ([how](../../README.md#installation)). Until then macOS stops the command, too: a warning appears, and the command hangs and is then killed (exit code 137). Do not remove the quarantine or change a security setting to get around it: ask the user to open MathSlides once. macOS asks once per installed version.
 - Wherever these documents say `mslides`, use that whole path, or link it to a folder of your `PATH`: `ln -s "/Applications/MathSlides.app/Contents/Resources/bin/mslides" ~/bin/mslides`. Link it, do not copy it.
 - It has the version of the app and is updated with it. It never opens the window of the app, and it does not matter whether the app is running.
 

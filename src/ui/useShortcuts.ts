@@ -24,11 +24,28 @@ const isTyping = (t: EventTarget | null) => {
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 };
 
+/** Something else has the keyboard: a presentation, an export, a choice. */
+const isBusy = () => {
+  const st = useStore.getState(), file = useFileState.getState();
+  return st.presenting || st.exportMode || !!st.layoutPicker || !!file.conflict || !!file.list;
+};
+
 export function useShortcuts() {
   useEffect(() => {
+    // Save and Save as work everywhere. Before the field with the cursor gets the key: many fields keep their keys for themselves,
+    // and in the text editor Cmd+Shift+S would also strike the text through.
+    const onSaveKey = (e: KeyboardEvent) => {
+      if (isBusy() || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      e.stopPropagation();
+      // A number field hands over its number when it is left.
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement && field.classList.contains('num')) { field.blur(); field.focus(); }
+      void saveProject(e.shiftKey);
+    };
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState();
-      if (st.presenting || st.exportMode || st.layoutPicker || useFileState.getState().conflict || useFileState.getState().list) return;
+      if (isBusy()) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       const typing = isTyping(e.target);
@@ -37,7 +54,6 @@ export function useShortcuts() {
       // Global (also while typing)
       const config = configShortcut(e);
       if (config) return go(() => runConfigCommand(config)); // Cmd+, / Cmd+Shift+, (fallback for the menu accelerators)
-      if (mod && k === 's') return go(() => saveProject(e.shiftKey));
       if (mod && k === 'o') return go(openProject);
       if (mod && k === 'p') return go(exportPdf);
       if (mod && !e.shiftKey && k === 'e') return go(exportPptx);
@@ -148,11 +164,13 @@ export function useShortcuts() {
     };
 
     const onCut = (e: ClipboardEvent) => onCopy(e, true);
+    window.addEventListener('keydown', onSaveKey, true);
     window.addEventListener('keydown', onKey);
     document.addEventListener('copy', onCopy as any);
     document.addEventListener('cut', onCut);
     document.addEventListener('paste', onPaste);
     return () => {
+      window.removeEventListener('keydown', onSaveKey, true);
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('copy', onCopy as any);
       document.removeEventListener('cut', onCut);

@@ -523,6 +523,58 @@ part('no way around the lock', async () => {
   } finally { await other?.stop(); await tidy('the app', () => a.quit()); }
 });
 
+// ⌘S and ⌘⇧S belong to the whole app: no field keeps them for itself, and what is being typed is in the file.
+part('saving while typing', async () => {
+  const file = fresh(), a = await app('typing'); a.dialogs = true; await a.start(file); const failed = [];
+  const press = async (code, keyCode, mods, key) => { for (const type of ['keyDown', 'keyUp']) await a.send('Input.dispatchKeyEvent', { type, key, code, modifiers: mods, windowsVirtualKeyCode: keyCode }); };
+  const mod = process.platform === 'darwin' ? 4 : 2, type = (text) => a.send('Input.insertText', { text }), compose = (text) => a.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  const focused = () => a.js(`document.activeElement?.className + '|' + (document.activeElement?.getAttribute('aria-label') ?? '')`);
+  try {
+    await until(async () => (await a.title()) === 'Shared talk', 'opened');
+    await a.js(`{ const S = store.getState(); window.at = (slide, type) => { const s = store.getState().deck.slides[slide]; store.getState().goToSlide(s.id); return s.elements.find((e) => e.type === type); };
+      window.box = () => { const s = store.getState().deck.slides[1]; store.getState().goToSlide(s.id); return s.elements.find((e) => e.type === 'text' && e.slot?.area === 'body').id; };
+      window.field = (sel) => { const e = document.querySelector(sel); if (!e) return false; e.focus(); return document.activeElement === e; }; } 0`);
+    /** name, how the place is opened, how to see that it is there, whether its text belongs to the presentation at once */
+    const places = [
+      ['the title', '0', `field('.title-input')`, true],
+      ['a caption', `{ const e = at(2, 'image'); store.getState().select([e.id]); }`, `field('.img-caption-input')`, true],
+      ['a text box', `store.getState().startEditing(box(), 'end')`, `!!document.activeElement?.closest('.tb-content')`, true],
+['an equation', `store.getState().goToSlide(store.getState().deck.slides[1].id)`, 'true', true, () => press('KeyM', 77, 0, 'm'), `document.activeElement?.matches('.math-input')`],
+      ['a shape', `{ const s = store.getState(); s.goToSlide(s.deck.slides[1].id); store.getState().stopEditing(); }`, 'true', true, async () => { await press('KeyR', 82, 0, 'r'); await a.js(`store.getState().startEditing(store.getState().selection[0], 'end')`); }, `!!document.activeElement?.closest('.tb-content')`],
+      ['the address of a link', `store.getState().startEditing(box(), 'all')`, `!!document.activeElement?.closest('.tb-content')`, false, () => press('KeyK', 75, mod, 'k'), `document.activeElement?.matches('.link-input')`],
+      ['a cell of a table', `{ const e = at(3, 'table'); store.getState().startCellEditing(e.id, 1, 0, 'end'); }`, `!!document.activeElement?.closest('.tb-content')`, true],
+      ['the reference', `store.getState().goToSlide(store.getState().deck.slides[1].id)`, `field('.footer-ref-text')`, true],
+      ['the notes', `if (!document.querySelector('.notes-input')) document.querySelector('.notes-toggle').click()`, `field('.notes-input')`, true],
+      ['the search for emoji', `document.querySelector('button[title="이모지"]').click()`, `!!document.querySelector('.emoji-tool button')`, false, () => a.js(`{ const all = [...document.querySelectorAll('.emoji-tool button')]; all.at(-1).click(); all.at(-1).dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); } 0`), `field('.emoji-search')`],
+      ['a default size', `document.querySelector('button[title="설정: 기본 글자 크기"]').click()`, `field('.settings-row input')`, false],
+    ];
+    for (const [name, open, there, belongs, then, thereThen] of places) {
+      try {
+        await a.js('store.getState().stopEditing(); store.getState().select([]); document.activeElement?.blur(); document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); 0'); await pause(60);
+        await a.js(`(() => { ${open.startsWith('{') || open.startsWith('if') ? open : `void (${open})`} })()`); await until(() => a.js(there), 'the field', 4000);
+        if (then) { await then(); await until(() => a.js(thereThen), 'the second field', 4000); }
+        const word = `w${places.findIndex((p) => p[0] === name)}q`, before = sha(file), at = await focused();
+        if (belongs) { await type(word); await a.save(); assert.ok(fs.readFileSync(file, 'utf8').includes(word), 'what was typed is in the file'); assert.notEqual(sha(file), before); }
+        else { const t = await a.title(); await a.setTitle(`${t}.`); await a.save(); assert.equal(onDisk(file).title, `${t}.`, 'saved'); }
+        assert.equal(await focused(), at, 'the cursor stays');
+        if (belongs && name !== 'an equation') { // Korean: saved in the middle of a syllable, and it goes on
+          await compose('하'); await compose('한'); await a.save(); assert.ok(fs.readFileSync(file, 'utf8').includes(`${word}한`), 'the syllable that is being typed is in the file'); await compose('한'); await type('한'); await type('글'); await a.save(); assert.ok(fs.readFileSync(file, 'utf8').includes(`${word}한글`), 'typing goes on'); assert.ok(!fs.readFileSync(file, 'utf8').includes('한한'), 'nothing twice');
+        }
+        a.choose(null); await press('KeyS', 83, mod | 8, 'S'); await until(() => a.asked().length, 'the dialog of Save as', 3000); await until(() => a.js('persist.idle()'), 'closed'); assert.deepEqual(a.asked().map((q) => q.kind), ['save']);
+        assert.equal(await focused(), at, 'the cursor stays after Save as'); await type('e'); await a.save(); assert.ok(!/"strike"/.test(fs.readFileSync(file, 'utf8')), 'Save as does not strike the text through');
+      } catch (e) { failed.push(`${name}: ${e.message.split('\n')[0]}`); }
+    }
+    assert.deepEqual(failed, []);
+    // a number is handed over by the save, not only when its field is left
+    await a.js(`store.getState().stopEditing(); document.activeElement?.blur(); { const id = box(); store.getState().select([id]); window.sized = id; } 0`); await until(() => a.js(`field('.propsbar input.num[title*="글자 크기"]')`), 'the size'); await a.js(`document.activeElement.select()`); await type('37'); await a.save();
+    const sized = await a.js('sized'); assert.equal(onDisk(file).slides[1].elements.find((e) => e.id === sized).style.fontSize, 37); assert.match(await focused(), /^num/);
+    // the other shortcuts are as they were: bold and undo in a text, a plain s is a letter, nothing is saved while presenting
+    await a.js(`document.activeElement.blur(); store.getState().startEditing(box(), 'all')`); await until(() => a.js(`!!document.activeElement?.closest('.tb-content')`), 'the text'); const bold = () => a.js(`JSON.stringify(store.getState().deck.slides[1]).split('"bold"').length`), was = await bold();
+    await press('KeyB', 66, mod, 'b'); await until(async () => (await bold()) > was, 'bold'); await type('strike'); await press('KeyZ', 90, mod, 'z'); await a.js('store.getState().stopEditing()'); const saved = sha(file); await a.js('store.setState({ presenting: true })'); await until(() => a.js('store.getState().presenting'), 'presenting'); await pause(150); await a.save(); assert.equal(sha(file), saved, 'not while presenting'); await press('Escape', 27, 0, 'Escape'); await until(() => a.js('!store.getState().presenting'), 'back'); await a.save(); assert.notEqual(sha(file), saved);
+    assert.deepEqual(a.errors, []); return `${places.length + 1} places`;
+  } finally { await tidy('the app', () => a.quit()); }
+});
+
 part('a file that 1.5.0 knew without its path', async () => {
   const profile = path.join(top, 'profile-older'), drop = async (a, file) => {
     await a.js(`window.dropped = null; window.addEventListener('drop', (e) => { e.preventDefault(); e.stopImmediatePropagation(); window.dropped = e.dataTransfer.items[0].getAsFileSystemHandle(); }, { capture: true, once: true }); 0`);
