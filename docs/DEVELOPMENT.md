@@ -97,7 +97,7 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 - **Published slides are never drawn again.** `data/decks/<slug>.json` keeps their HTML, `r/<hash>/slide.css` their style. A new `mslides` only changes `ui/<hash>/` and the HTML around the slides, so changes of the viewer have to keep working with the `.sheet` of older versions.
 - Tests: `tests/cli-site.mjs` (the command, privacy, damage, upload to a git folder on this computer), `tests/cli-draft.mjs` (drafts; `site-steps.mjs` stops a change before every single write, by a kill and by a full disk), `tests/cli-upload.mjs [part]` (kills, cut connections, two computers, sign-in; git folders and servers on this computer only), `tests/cli-site-view.mjs` (pages in a window: slides against `mslides render`, viewer, library, small screens). `SITE_VERBOSE=1` prints the difference of every slide.
 
-**Shipping it (planned, not started).** `mslides` is to come with the app: whoever has MathSlides installed needs no Node.js, no Electron and no source code for it. See "Planned: `mslides` inside the app" in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). `dist-cli` could also become an npm package (`"private": true` keeps it from being published), but that needs Node.js and fetches Electron (about 300 MB).
+**Shipping it.** `mslides` comes with the app since 1.6.0: no Node.js, no Electron and no source code are needed for it. `dist-cli` could also become an npm package (`"private": true` keeps it from being published), but that needs Node.js and fetches Electron (about 300 MB).
 
 ### The publishing window
 

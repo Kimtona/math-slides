@@ -43,6 +43,7 @@ Free · No account · Apple Silicon (M1+) · macOS 13+
 
 4. 🎉 **Done:** from then on, open MathSlides as usual.
 
+- **macOS:** 13 is the lowest version the app is built for. It was actually tested on macOS 26 only (26.6 and 26.7, Apple Silicon); 13 to 15 are expected to work but are untested. If something is wrong there, please [report it](https://github.com/Kimtona/math-slides/issues).
 - The warning appears because the app is ad-hoc signed, not notarized. It is a one-time approval per installed version.
 - The screenshot is from macOS 26 in Korean; wording differs by version and language (**Done** = 완료, **Open Anyway** = 그래도 열기).
 - Standard (non-admin) users are asked for an administrator password when copying to Applications.

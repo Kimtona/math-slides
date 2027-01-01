@@ -1,12 +1,12 @@
 # MathSlides Project Status
 
-## AI interface (in `main`, not released)
+## AI interface (since 1.6.0)
 
 `.mslides` JSON stays the only source of truth. AI assistants edit it through `cli/mslides.mjs`, never by hand; Markdown is only the way to write a text into an operation. The app has no AI, no API key and no Markdown editor, on purpose. Structure and commands: `docs/DEVELOPMENT.md`; public documents: `docs/ai/`.
 
 - **Untouched means identical.** `cli/lib/merge.mjs` compares the deck before and after the operations *as the app opened it* and keeps the JSON of the file for everything that is equal, so what the app fills in on opening never leaks into slides nobody edited. The engine refuses an edit that would change a slide no operation names.
 - **Conflicts.** Each slide has a `base` (hash of its JSON); `apply` needs it for every slide it changes. The file is compared with the bytes that were read again right before the new file takes its place (`saveDeck` in `cli/lib/files.mjs`): temp file, fsync, backup, compare, rename.
-- **A deck that is open in the app.** The app in `main` notices the change ("Changes from outside" below). The released 1.5.0 does not: saving there overwrites the edit. `apply` therefore still writes a copy unless told otherwise.
+- **A deck that is open in the app.** The app notices the change since 1.6.0 ("Changes from outside" below). 1.5.0 does not: saving there overwrites the edit. `apply` therefore still writes a copy unless told otherwise.
 - Table cells hold no equations, lists or code (the cell editor would drop them), so `mslides` refuses them.
 
 ### Open points from the last independent trial (2026-12-31)
@@ -47,7 +47,7 @@ Later:
 
 ### Planned: App Integration (phase 3)
 
-The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (done, in `main` since 2027-01-01, not released; see "Changes from outside" below), 3-2 the command inside the app (done, in `main` since 2027-01-01, not released; see "The command inside the app"), 3-3 additions to the command (done, in `main` since 2027-01-01, not released; see "Drafts and uploads"), 3-4 the interface (done, in `main` since 2027-01-01, not released; see "The publishing window"), 3-5 validation (steps 1 to 3 done on 2027-01-01, see below; the release itself not yet). A release is a separate decision.
+The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (done, in `main` since 2027-01-01; see "Changes from outside" below), 3-2 the command inside the app (done, in `main` since 2027-01-01, not released; see "The command inside the app"), 3-3 additions to the command (done, in `main` since 2027-01-01, not released; see "Drafts and uploads"), 3-4 the interface (done, in `main` since 2027-01-01, not released; see "The publishing window"), 3-5 validation (done on 2027-01-01, see below). The version is 1.6.0; publishing the release is the decision of the user (`HANDOFF.md`). A release is a separate decision.
 
 Agreed: the app runs the packaged `mslides --json` as a process of its own and has no publishing code of its own; sign-in is the git of the computer, the app keeps no token; a new archive goes to `~/MathSlides Archive`; Apple Silicon Macs only; publishing lives in the export menu, the toolbar gets no new button; nothing about publishing is written into `.mslides`.
 
@@ -82,7 +82,7 @@ Why not simpler: when the engine runs from the program of the editor, macOS take
 - A try is written down before it is sent. After a failure, and at the next `site status` or `site push`, the branch decides which try arrived.
 - Archives need no conversion. An older `mslides` can go on with the same folder; it knows nothing of the record, so after it has uploaded *and* changed the archive again, the new one stops with `online-changed`.
 - **Verified** (2027-01-01, `7c06563`, full CI with package at the first attempt; git folders and servers on one computer only): a draft and its confirmation stopped before every single write, by a kill and by a full disk (268 cases), always left the old archive or the new one; uploads killed before, while and after they arrive are judged rightly and never sent twice; of two folders that upload alternately or at the same moment, one is sent and the other stops; cut connection, no answer, refused sign-in and missing rights name the cause and keep the archive; no token in any answer, draft, record or git object; a copy of the real archive (6 decks) opens without conversion and can be used in turn by the `mslides` from before; the command inside the packaged app passes the same tests without Node.js.
-- **Not verified:** locks between computers that share one folder through a sync service; loss of power (only killed processes were tried); (the real GitHub: see 3-5 below).
+- **Not verified:** locks between computers that share one folder through a sync service; loss of power (only killed processes were tried); the real GitHub (at that time; since then see 3-5 below).
 - **Limits:** the right to write can be checked without an upload only on GitHub, rules of the branch nowhere (`unconfirmed`). Decks published by another version of `mslides` can be `unknown` instead of `changed` until they are published again.
 
 ### The publishing window (3-4)
@@ -104,12 +104,13 @@ Export menu → `웹에 게시…`. `electron/publish.cjs` (main process), `src/
 **Limits.**
 - The app has no sign-in of its own. Without one for git on the Mac, the user has to do it once in the Terminal (`gh auth login`).
 - Decks that were published before 3-3 have no record of their content. Until they are published again, the menu can say less about them (`unknown`).
-- The toolbar at the largest text size of macOS, see above. macOS on Apple Silicon only.
+- The toolbar at the largest text size of macOS, see above.
+- macOS on Apple Silicon only. Lowest version: 13 (`LSMinimumSystemVersion`, which the packaging check compares). Really tested: 26.6.2 (the owner's Mac) and 26.7.3 (CI). Nothing was ever started on 13 to 15.
 
 **Tried with the real GitHub (3-5, 2027-01-01).** A public repository made for it (`jeongyeon-slides/publish-check`), example decks only, the window in real time (`tests/packaged/real-github.mjs`; the git of the Mac, with the PATH of an app from the Finder). The real site was only read.
 1. Sign-in: the login that macOS keeps for git is enough, without a Terminal. Not signed in, and a repository that takes nothing: `no-access`, before and during an upload; `site check` says the same beforehand.
 2. Upload: first one, update, taking down; online is byte for byte what the preview showed. A protected branch: `server-refused`. A second copy of the archive that is behind: refused. After each failure "try again" works, and nothing online had changed.
-3. GitHub Pages: uploads take 4 to 6 s, the web site shows them 20 to 60 s later, a deck that was taken down answers 404 after about 20 s. **Pages turns itself on only for `<owner>.github.io`.** For another name the window and the guide say where to do it.
+3. GitHub Pages: uploads take 4 to 6 s, the web site shows them 20 to 60 s later, a deck that was taken down answers 404 after about 20 s. **Pages turns itself on only for `<owner>.github.io`.** For another name the window and the guide say where to do it. Tried again with an empty repository and the final wording: the note is there right after connecting; with Pages left off, the window says what to do about 3 minutes after the upload, and goes on by itself once Pages is on (online 28 s later).
 4. After taking down, the page can still be read from the replaced commit by its number (also from raw.githubusercontent.com). The guide says so.
 5. An archive from before there were records (a copy of the real one, 6 decks): recognised when it is chosen; after updating one deck, only its files, the library and the search differ; the other five stay, also after taking the one down.
 
