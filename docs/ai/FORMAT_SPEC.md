@@ -5,7 +5,7 @@ What you can write into an operations file, and what the commands do. How to wor
 ## Commands
 
 ```
-mslides docs     [guide|format|layouts]      these documents
+mslides docs     [guide|format|layouts|publishing]  these documents
 mslides outline  <file>                      number, id, layout, kind and title of every slide
 mslides show     <file> <slide…> [--full]    content of slides (number or id) as JSON; --full adds the stored
                                              fields (exact position, style) of every element
@@ -17,6 +17,8 @@ mslides render   <file> [slide…] --out <dir> [--scale 1] [--sheet]
                                              001.png, 002.png … by slide number; --sheet adds overview.png, all in one picture
 mslides schema                               JSON Schema of the file (to look things up; not needed to make decks)
 ```
+
+`publish`, `unpublish`, `status` and `site` make web pages from decks: `mslides docs publishing`. Use them only when the user asks for it.
 
 - `--json` gives every answer as one JSON object: `{"ok": true, …}` or `{"ok": false, "errors": […]}`.
 - Exit code: 0 done, 1 not done and **nothing written**, 2 `validate` found errors.
@@ -54,7 +56,7 @@ All operations of a file are carried out, or none. The deck is written to a temp
 
 | Operation | Fields (**needed**) |
 |---|---|
-| `setDeck` | `title`, `themeColor` (`#rrggbb`), `fontFamily` (`NanumSquare`, `Pretendard`, `Noto Serif KR`) |
+| `setDeck` | `title` (the name of the deck; a new title on the title slide changes it too), `themeColor` (`#rrggbb`), `fontFamily` (`NanumSquare`, `Pretendard`, `Noto Serif KR`) |
 | `addCitation` | **`arxiv`** (`"1706.03762"`), **`title`**, **`authors`** (list), **`year`**. Only papers you are sure of; nothing is looked up. |
 
 ### Slides
@@ -98,7 +100,7 @@ Without `after`, `addSlide` puts the slide behind the one added just before it i
 - emoji: `x`, `y`, `w`, `h`, `emoji`
 - table: `x`, `y`, `headerRow`, `borderColor`, `textStyle`
 
-`style` and `textStyle` hold any of `fontSize`, `color`, `align` (`left`, `center`, `right`), `lineHeight`; what you leave out stays. Position and size of an element in an area belong to the layout and cannot be set.
+`style` and `textStyle` hold any of `fontSize`, `color`, `align` (`left`, `center`, `right`), `lineHeight`; what you leave out stays. A table takes no `align`. Position and size of an element in an area belong to the layout and cannot be set.
 
 ## Areas and blocks
 

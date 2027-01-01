@@ -14,7 +14,7 @@ To let an assistant work on a deck, it is enough to say: *"Run `mslides docs` an
 
 ## Getting the command
 
-It is inside of the MathSlides app for macOS (versions after 1.5.0). Nothing else has to be installed, and apart from `site push` it needs no internet:
+It is inside of the MathSlides app for macOS (1.6.0 or newer). The assistant itself is a separate tool: it has to be able to run commands on that Mac, and may need an installation, a sign-in or an API key of its own. MathSlides needs none. Nothing else has to be installed, and apart from `site push` it needs no internet:
 
 ```bash
 "/Applications/MathSlides.app/Contents/Resources/bin/mslides" docs

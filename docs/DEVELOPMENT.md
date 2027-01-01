@@ -101,7 +101,7 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 
 ### The publishing window
 
-`tests/publish-gui.mjs` (first publication, update, managing, taking down) and `tests/publish-trouble.mjs` (everything that can go wrong) use the real app in a hidden window. `tests/publish-app.mjs` gives them a data folder, a home folder, a bare repository and a web site of their own; `github.com` is a folder there, and nothing leaves the computer. `tests/window-size.mjs` measures the toolbar at the smallest size. `MATHSLIDES_TEST_OUTPUT=<folder>` keeps pictures of every state. `MATHSLIDES_APP=<program of a packaged app>` runs `publish-trouble` and `window-size` with that app.
+`tests/publish-gui.mjs` (first publication, update, managing, taking down) and `tests/publish-trouble.mjs` (everything that can go wrong) use the real app in a hidden window. `tests/publish-app.mjs` gives them a data folder, a home folder, a bare repository and a web site of their own; `github.com` is a folder there, and nothing leaves the computer. `tests/window-size.mjs` measures the toolbar at the smallest size. `MATHSLIDES_TEST_OUTPUT=<folder>` keeps pictures of every state. `MATHSLIDES_APP=<program of a packaged app>` runs `publish-trouble` and `window-size` with that app. `tests/packaged/real-github.mjs` does the same with the real GitHub: by hand, before a release, with a repository made for it.
 
 ## CI
 

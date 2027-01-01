@@ -2,7 +2,7 @@
 
 A deck is one `.mslides` file. People edit it in the MathSlides app; you edit it with the `mslides` command. **Never write the file yourself**: the command keeps ids, layout and generated slides right.
 
-Read this page, then `FORMAT_SPEC.md` (`mslides docs format`) for the exact syntax and `LAYOUTS.md` (`mslides docs layouts`) for the layouts. That is all you need.
+Read this page, then `FORMAT_SPEC.md` (`mslides docs format`) for the exact syntax and `LAYOUTS.md` (`mslides docs layouts`) for the layouts. That is all you need for making and editing.
 
 ## A new deck
 
@@ -11,7 +11,7 @@ Read this page, then `FORMAT_SPEC.md` (`mslides docs format`) for the exact synt
 3. `mslides new ops.json --out talk.mslides`
 4. Read what it reports. Fix every error. Fix every warning, or know why it is fine.
 5. `mslides render talk.mslides --out shots --sheet` and **look at every picture** (`overview.png` shows them together: compare titles, density and variety there). The checks find text that does not fit and things that overlap. They do not see a dull slide, a weak title, an unreadable picture or a wrong claim.
-6. Improve and go back to 5: change `ops.json` and run `new` again with `--force`, or edit single slides with `apply --in-place`. Add `--no-backup` for a deck you just made yourself.
+6. Improve and go back to 5: change `ops.json` and run `new` again with `--force` (every slide gets a new id, so operations written for the old ids no longer fit), or edit single slides with `apply --in-place`. Add `--no-backup` for a deck you just made yourself.
 
 Do at least one round of improvement after you have seen the slides.
 

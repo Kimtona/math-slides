@@ -71,7 +71,11 @@ A local 16:9 slide editor, no account needed. App menus are in Korean; slash com
 
 **🖌 One design, nothing to set up.** Every new presentation has the same font, type scale, margins, line spacing, accent color and page numbers. Any text, shape or table can still be styled by hand.
 
-📖 [User guide (Korean)](docs/USER_GUIDE.md)
+**🤖 Work with an AI assistant.** The app contains `mslides`, a command with which an AI tool on your Mac (Claude Code, for example) can make, edit, check and look at `.mslides` decks. You go on editing the result in the app. MathSlides itself needs no AI API key and no Node.js; the AI tool is separate, and may need its own installation, sign-in or paid plan. **Export → AI용 명령 복사** copies what to tell it. [How it works](docs/ai/README.md)
+
+**🌐 Publish to the web.** **Export → 웹에 게시…** shows the real page first, then puts exactly that on your own free GitHub Pages site. Update it, or take it down, from the same menu. Needs a GitHub account and a one-time sign-in on your Mac. Whatever was public once may stay readable elsewhere, also after you take it down.
+
+📖 [User guide (Korean)](docs/USER_GUIDE.md): first steps, working with AI, publishing step by step
 
 <table>
 <tr>
@@ -100,7 +104,7 @@ A local 16:9 slide editor, no account needed. App menus are in Korean; slash com
 - 📐 **Free placement:** alignment guides and snap, align / distribute, z-order, duplicate, nudge. Math has a symbol palette and favorites, and you can color individual symbols of an equation (drag over them, or Shift+← / → from the caret next to it, then use the Text Color palette).
 - 🎨 **Style:** a background color per slide; fonts NanumSquare / Pretendard / Noto Serif KR.
 - 🎤 **Present and export:** presentation mode, PDF with vector text, editable PPTX with speaker notes ([example PDF](docs/examples/denoising-diffusion-models.pdf)).
-- 💾 **Files:** `.mslides` documents, autosave and recovery. Right-click a slide in the list to add Title, Contents or Thank-you slides.
+- 💾 **Files:** `.mslides` documents, autosave and recovery. If another program changes an open file, the app tells you, and keeps both versions when they conflict. Right-click a slide in the list to add Title, Contents or Thank-you slides.
 
 </details>
 

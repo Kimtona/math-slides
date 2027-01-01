@@ -152,7 +152,7 @@ export function checkRendering(deck: Deck, assets: Record<string, Asset>, out: F
     });
     if (!s.kind && s.layout && ['content', 'two-column', 'three-column', 'image-left', 'image-right'].includes(s.layout.preset)) {
       const rects = list.flatMap((d) => (d.ink.length ? d.ink : [d.box])), end = rects.length ? around(rects).bottom - P.top : 0;
-      if (end && end < 400) report('warning', 'sparse', `the content ends ${Math.round(end)}px from the top; the rest of the slide (720px) is empty`);
+      if (end && end < 400) report('warning', 'sparse', `the content ends ${Math.round(end)}px from the top of the slide (720px high); below it is nothing`);
     }
     for (const d of list) checkElement(d, P, info.shapes, assets, report);
     for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) checkPair(list[a], list[b], report);

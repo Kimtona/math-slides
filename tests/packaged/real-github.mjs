@@ -5,6 +5,7 @@
  *     later    goes on with the archive of `first`: update, signed out, refused, uploaded from a second copy
  *     last     goes on after that: a repository that takes nothing, take down
  *     adopt    a copy of an archive from before there were records, on a branch of its own: update its deck, take it down, all others stay
+ *     edited   with MATHSLIDES_APP (packaged): a deck, e.g. one made by an AI, is edited with mouse and keyboard, saved, and published
  * It signs in as the git of this Mac does, with the PATH of an app from the Finder. What is changed on GitHub beside uploads is done with gh.
  */
 import assert from 'node:assert/strict';
@@ -17,12 +18,12 @@ import { devServer, launch, pause, place } from '../publish-app.mjs';
 const [part, repository, deck, out, given] = process.argv.slice(2), [owner, name] = repository.split('/'), address = `https://${owner.toLowerCase()}.github.io/${name}/`, t0 = Date.now(), log = (...w) => console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)} s `, ...w);
 assert.ok(name && !/\.github\.io$/i.test(name), 'never a real site');
 const gh = (...a) => execFileSync('gh', ['api', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), has = (...a) => { try { return gh(...a); } catch { return null; } };
-const here = await place('real-github'), dev = await devServer(here), file = here.at('example.mslides'), archive = here.at('home/MathSlides Archive'); assert.ok(['first', 'later', 'last', 'adopt'].includes(part)); fs.copyFileSync(deck, file); process.env.MATHSLIDES_TEST_OUTPUT = path.join(out, 'pictures');
+const here = await place('real-github'), dev = await devServer(here), file = here.at('example.mslides'), archive = here.at('home/MathSlides Archive'); assert.ok(['first', 'later', 'last', 'adopt', 'edited'].includes(part)); fs.copyFileSync(deck, file); process.env.MATHSLIDES_TEST_OUTPUT = path.join(out, 'pictures');
 const wait = async (fn, what, ms) => { for (const end = Date.now() + ms; Date.now() < end; await pause(2000)) { const v = await fn(); if (v) return v; } throw new Error(`waited ${ms / 1000} s: ${what}`); };
 const get = async (p) => { const r = await fetch(`${address}${p}?${Date.now()}`, { redirect: 'manual' }); return { status: r.status, body: await r.text() }; };
 const cli = (...a) => { try { return JSON.parse(execFileSync(...mslides(...a, '--json'), { encoding: 'utf8', env: mslidesEnv(), maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] })); } catch (e) { return JSON.parse(e.stdout); } };
 const branch = part === 'adopt' ? 'copy' : 'main', commit = (b = branch) => JSON.parse(gh(`repos/${repository}/commits/${b}`)), source = (b) => gh('-X', has(`repos/${repository}/pages`) ? 'PUT' : 'POST', `repos/${repository}/pages`, '-f', `source[branch]=${b}`, '-f', 'source[path]=/');
-if (['later', 'last'].includes(part)) { fs.cpSync(path.join(out, 'archive'), archive, { recursive: true }); fs.writeFileSync(here.at('data/publish.json'), JSON.stringify({ site: archive })); }
+if (['later', 'last', 'edited'].includes(part)) { fs.cpSync(path.join(out, 'archive'), archive, { recursive: true }); fs.writeFileSync(here.at('data/publish.json'), JSON.stringify({ site: archive })); }
 if (part === 'adopt') { // as if it had been uploaded long ago: online, but nothing here remembers it
   const old = here.at('old archive'); fs.cpSync(given, old, { recursive: true }); fs.rmSync(path.join(old, '.mslides'), { recursive: true, force: true });
   assert.ok(cli('site', 'set', '--remote', `https://github.com/${repository}.git`, '--url', address, '--branch', branch, '--site', old).ok); const v = cli('site', 'push', '--site', old).version; assert.equal(cli('site', 'push', '--confirm', v, '--site', old).sent, true); fs.rmSync(path.join(old, '.mslides'), { recursive: true });
@@ -66,6 +67,14 @@ const PARTS = {
     await edit(`d.slides.splice(d.slides.length - 1, 1);`); await update(); await app.click('[data-act=publish]'); await wait(async () => (await step()) === 'failed', 'a failure', 120000); log(`archived repository, publishing: ${await code()}:`, (await side()).replace(/\s+/g, ' ')); gh('-X', 'PATCH', `repos/${repository}`, '-F', 'archived=false'); const free = Date.now(); await wait(async () => cli('site', 'check', '--site', archive).ready, 'GitHub takes uploads again', 120000); log(`GitHub says that it takes uploads again after ${Math.round((Date.now() - free) / 1000)} s`); await app.click('[data-act=retry]'); await pause(1500); await finish('again, writable'); await app.click('[data-act=end]');
     await takeDown(slug); keep();
   },
+  async edited() {
+    const was = JSON.parse(fs.readFileSync(file, 'utf8')), at = () => app.js(`(() => { const e = [...document.querySelectorAll('.slide-frame [data-el-id]')].filter((x) => x.innerText?.trim() && !x.querySelector('[data-el-id]')).sort((a, b) => parseFloat(getComputedStyle(b.querySelector('p,h1,h2') ?? b).fontSize) - parseFloat(getComputedStyle(a.querySelector('p,h1,h2') ?? a).fontSize))[0], r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, e.innerText.trim()]; })()`);
+    const [x, y, words] = await at(); for (const n of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await app.send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: n, x, y }); await pause(400);
+    await app.key('ArrowRight', 'ArrowRight', { modifiers: 4, windowsVirtualKeyCode: 39 }); await app.send('Input.insertText', { text: ' (직접 수정)' }); await pause(300); await app.key('Escape', 'Escape', { windowsVirtualKeyCode: 27 }); await app.key('s', 'KeyS', { modifiers: 4, windowsVirtualKeyCode: 83 });
+    await wait(async () => fs.readFileSync(file, 'utf8').includes('(직접 수정)'), 'saved', 15000); const now = JSON.parse(fs.readFileSync(file, 'utf8')), plain = (d) => d.deck.slides.map((z) => JSON.stringify(z.elements.map((e) => ({ ...e, h: 0 })))); log(`"${words}" edited in the app and saved; slides that changed in the file: ${plain(now).map((z, i) => (z === plain(was)[i] ? 0 : i + 1)).filter(Boolean).join(', ')} of ${now.deck.slides.length}`); await app.picture('edited');
+    await app.menu('웹에 게시…'); await app.ready(); await app.click('[data-cat=Lecture]'); await app.ready(); await app.picture('preview'); const seen = await app.inside('fetch(location.pathname).then((r) => r.text())'), slug = /\/([a-z0-9-]+)\/?\s*(주소 바꾸기)?$/.exec((await app.text('.pub .where')).trim())[1]; assert.ok(seen.includes('(직접 수정)'));
+    source('main'); await app.click('[data-act=publish]'); const since = await finish('published'); await wait(async () => (await get(`${slug}/`)).status === 200, 'online', 900000); assert.equal((await get(`${slug}/`)).body, seen); log(`${address}${slug}/ is online after ${Math.round((Date.now() - since) / 1000)} s, byte for byte what was seen`); await app.picture('published'); keep();
+  },
   async adopt() {
     await app.menu('웹에 게시…'); await app.see('.pub iframe', 'no preview', 90000); await app.ready(); await app.js(`document.querySelector('[data-cat=Talk]').click()`); await app.ready(); await app.click('[data-act=publish]'); await app.see('#pub-repo'); await app.click('[data-act=old]'); await app.click('[data-act=use]'); await app.picture('looking'); await app.gone('.pub.card', 60000); await pause(300); await app.ready(); await app.click('[data-act=close]');
     const dir = JSON.parse(fs.readFileSync(here.at('data/publish.json'), 'utf8')).site, read = (f) => fs.readFileSync(path.join(dir, 'public', f)), list = () => JSON.parse(fs.readFileSync(path.join(dir, 'data/archive.json'), 'utf8')), before = list(), id = JSON.parse(fs.readFileSync(file, 'utf8')).deck.id, mine = before.decks.find((d) => d.deckId === id), files = before.files; assert.ok(mine);
@@ -79,5 +88,5 @@ const PARTS = {
   },
 };
 try {
-  await pause(1500); await app.see('.thumb-num'); await app.js(`(async () => { window.store = (await import('/src/store/store.ts')).useStore; })()`); await PARTS[part](); await app.quit(); log(`PASS ${part} with the real GitHub`);
+  await pause(1500); await app.see('.thumb-num'); if (part !== 'edited') await app.js(`(async () => { window.store = (await import('/src/store/store.ts')).useStore; })()`); await PARTS[part](); await app.quit(); log(`PASS ${part} with the real GitHub`);
 } catch (e) { await app.picture('failed').catch(() => {}); log('side:', await side().catch(() => '')); if (fs.existsSync(archive)) keep(); throw e; } finally { app.child.kill('SIGKILL'); await dev.close(); here.close(); }
