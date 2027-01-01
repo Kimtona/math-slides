@@ -2,6 +2,7 @@ import { useStore } from '../store/store';
 import { flash, safeName, saveBlob } from '../store/persistence';
 import { buildPptx } from './pptx';
 import type { NativeFile, SavePlace, Stamp } from '../store/fileDisk';
+import type { Job } from '../store/publish';
 
 declare global {
   interface Window {
@@ -17,6 +18,8 @@ declare global {
       readConfig?: () => Promise<{ path: string; text: string | null; error?: string }>;
       openConfig?: (template: string) => Promise<{ ok: boolean; path: string; created: boolean; error?: string }>;
       writeConfig?: (text: string, expected: string | null) => Promise<{ ok: boolean; error?: string }>;
+      publish?: (action: string, input?: object) => Promise<any>;
+      onPublishJob?: (cb: (job: Job) => void) => void;
       onConfigCommand?: (cb: (command: string) => void) => void;
     };
   }

@@ -99,6 +99,10 @@ Users of it: [`docs/ai/`](ai/README.md). The code is in `cli/`; nothing in `src/
 
 **Shipping it (planned, not started).** `mslides` is to come with the app: whoever has MathSlides installed needs no Node.js, no Electron and no source code for it. See "Planned: `mslides` inside the app" in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). `dist-cli` could also become an npm package (`"private": true` keeps it from being published), but that needs Node.js and fetches Electron (about 300 MB).
 
+### The publishing window
+
+`tests/publish-gui.mjs` (first publication, update, managing, taking down) and `tests/publish-trouble.mjs` (everything that can go wrong) use the real app in a hidden window. `tests/publish-app.mjs` gives them a data folder, a home folder, a bare repository and a web site of their own; `github.com` is a folder there, and nothing leaves the computer. `tests/window-size.mjs` measures the toolbar at the smallest size. `MATHSLIDES_TEST_OUTPUT=<folder>` keeps pictures of every state. `MATHSLIDES_APP=<program of a packaged app>` runs `publish-trouble` and `window-size` with that app.
+
 ## CI
 
 | When | What runs |

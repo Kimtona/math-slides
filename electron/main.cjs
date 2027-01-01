@@ -1,10 +1,12 @@
 // Desktop shell: same web app, plus one-click vector PDF export via Chromium's printToPDF.
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { createHash, randomBytes } = require('crypto');
 const { buildMenuTemplate } = require('./menu.cjs');
 const { takeLock } = require('./fileLock.cjs');
+const publish = require('./publish.cjs');
+const { windowSize } = require('./windowSize.cjs');
 
 // Run from source (npm run app, app:dev) the app keeps its own data: development never touches the presentation, settings or
 // recovery entries of the installed app, and both can be open at once. An explicit --user-data-dir (or a test's profile) wins.
@@ -183,10 +185,7 @@ process.argv.slice(1).forEach(requestOpen); // Windows/Linux: the file arrives a
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 900,
-    minHeight: 600,
+    ...windowSize(TEST_HIDDEN ? { width: 1440, height: 900 } : screen.getPrimaryDisplay().workAreaSize),
     title: 'MathSlides',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     backgroundColor: '#eceef1',
@@ -296,6 +295,7 @@ const template = buildMenuTemplate({ platform: process.platform, openConfig: con
 
 app.whenReady().then(() => {
   if (!singleInstance) return;
+  publish.setUp();
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   if (TEST_HIDDEN && process.platform === 'darwin') app.dock?.hide();
   createWindow();

@@ -57,22 +57,27 @@ export function openDraft(dir, version) {
   return { draft: d, folder };
 }
 
-/** Is the deck still the one the draft was made from? Speaker notes do not count: they are not published. */
-function checkSource({ source }) {
+/**
+ * Is the deck still the one the draft was made from? Speaker notes do not count: they are not published. `deck`: a file with the deck as it
+ * is now, when the draft was made from a copy and not from the file of the deck (the app does so: it may have changes that are not saved).
+ */
+function checkSource({ source }, deck) {
   if (!source) return;
   let now;
-  try { now = readDeck(source.file); } catch { stop('deck-changed', `${source.file} cannot be read any more`, 'Make a new draft from the file, where it is now.'); }
+  try { now = readDeck(deck ?? source.file); } catch { stop('deck-changed', `${deck ?? (source.file || 'the deck')} cannot be read any more`, 'Make a new draft from the file, where it is now.'); }
   if (now.sha !== source.sha && deckKey(now.data) !== source.key) stop('deck-changed', 'the deck was changed after the preview; nothing was published', 'Make a new draft and look at it: mslides publish <file> --draft');
 }
 
 /** The draft becomes the archive, all of it or nothing. Online nothing changes. `beforeSwap` is for tests. */
-export function confirmDraft(dir, version, { beforeSwap } = {}) {
+export function confirmDraft(dir, version, { beforeSwap, deck } = {}) {
   return withArchive(dir, () => {
     const folder = path.join(draftsDir(dir), version), known = read(dir, version);
     if (known && versionOf(manifestOf(path.join(dir, 'data'))) === known.data) { fs.rmSync(folder, { recursive: true, force: true }); return { draft: known, already: true }; } // stopped right after it was done
     const { draft } = openDraft(dir, version);
     if (draft.stale) stop('archive-changed', 'the archive was changed after this draft was made; nothing was published', 'Make a new draft and look at it again.');
-    checkSource(draft);
+    checkSource(draft, deck);
+    const open = JSON.parse(fs.readFileSync(path.join(folder, 'data/archive.json'), 'utf8')).decks.flatMap((d) => d.review.filter((f) => f.level === 'stop'));
+    if (open.length) stop('blocked', `the draft has ${open.length === 1 ? 'something' : `${open.length} things`} that must not go online: ${open[0].n ? `slide ${open[0].n}: ` : ''}${open[0].message}`, 'Correct the deck and make a new draft. If everyone may see it: --allow <id>, for each of them.');
     replaceSite(dir, (next) => {
       for (const half of ['public', 'data']) copyAll(path.join(folder, half), path.join(next, half));
       if (!intact(next, draft)) stop('cannot-write', 'the draft could not be copied completely', 'Nothing was changed. Check the free space of the disk.');

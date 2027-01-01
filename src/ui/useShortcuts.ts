@@ -10,6 +10,7 @@ import {
 import { nudgeSelection } from '../canvas/arrange';
 import { openProject, saveProject } from '../store/persistence';
 import { useFileState } from '../store/fileWatch';
+import { usePublish } from '../store/publish';
 import { exportPdf, exportPptx } from '../export/run';
 import { plainText } from '../editor/docUtils';
 import { openImageLink } from '../editor/linkMark';
@@ -26,8 +27,8 @@ const isTyping = (t: EventTarget | null) => {
 
 /** Something else has the keyboard: a presentation, an export, a choice. */
 const isBusy = () => {
-  const st = useStore.getState(), file = useFileState.getState();
-  return st.presenting || st.exportMode || !!st.layoutPicker || !!file.conflict || !!file.list;
+  const st = useStore.getState(), file = useFileState.getState(), publish = usePublish.getState();
+  return st.presenting || st.exportMode || !!st.layoutPicker || !!file.conflict || !!file.list || publish.open || !!publish.card;
 };
 
 export function useShortcuts() {

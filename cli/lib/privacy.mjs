@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * What must not, or may not, go online. `stop`: nothing is published until it is gone or allowed by name (--allow <code>).
  * `review`: published on this computer, but listed again before anything is uploaded.
@@ -24,24 +26,27 @@ const cut = (s) => (s.length > 60 ? `${s.slice(0, 60)}…` : s);
 /** A secret is not repeated in a message that may end up in a log. */
 const shown = (code, s) => (['secret', 'id-number'].includes(code) ? `${s.slice(0, 4)}…` : `“${cut(s)}”`);
 
+/** One finding keeps its id as long as it says the same about the same slide. It is made from the whole text, also where the message is cut. */
+const idOf = (code, ...what) => `${code}:${createHash('sha256').update(JSON.stringify(what)).digest('hex').slice(0, 8)}`;
+
 /** `slides` as the engine gives them, `meta` = { title, event, abstract, tags }, `drawings` = [{ name, text }] of the SVG files. */
 export function inspect({ slides, meta, drawings = [] }) {
   const found = new Map();
-  const add = (level, code, message, fix, slide, n) => { const key = [code, message, slide].join('|'); if (!found.has(key)) found.set(key, { level, code, ...(slide ? { slide, n } : {}), message, fix }); };
+  const add = (level, code, message, fix, slide, n, whole = '', text) => { const id = idOf(code, message, whole, slide ?? ''); if (!found.has(id)) found.set(id, { level, code, id, ...(slide ? { slide, n } : {}), message, ...(text ? { text } : {}), fix }); };
   const scan = (text, where, slide, n) => {
-    for (const [code, re, what, fix] of STOP) for (const m of text.matchAll(re)) add('stop', code, `${where} contains ${what}: ${shown(code, m[0])}`, fix, slide, n);
-    for (const [code, re, what] of REVIEW) for (const m of text.matchAll(re)) add('review', code, `${where} contains ${what}: ${shown(code, m[0])}`, 'Remove it unless everyone may see it.', slide, n);
+    for (const [code, re, what, fix] of STOP) for (const m of text.matchAll(re)) add('stop', code, `${where} contains ${what}: ${shown(code, m[0])}`, fix, slide, n, m[0], shown(code, m[0]));
+    for (const [code, re, what] of REVIEW) for (const m of text.matchAll(re)) add('review', code, `${where} contains ${what}: ${shown(code, m[0])}`, 'Remove it unless everyone may see it.', slide, n, m[0], shown(code, m[0]));
   };
   slides.forEach((s, i) => {
     const n = i + 1, names = [...s.html.matchAll(/ (?:alt|aria-label)="([^"]*)"/g)].map((m) => m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
     scan([s.title, s.text, ...names].join('\n'), 'the slide', s.id, n);
     for (const href of s.links) {
       let url;
-      try { url = new URL(href); } catch { add('stop', 'local-link', `a link leads nowhere on the web: “${cut(href)}”`, 'Correct or remove the link.', s.id, n); continue; }
+      try { url = new URL(href); } catch { add('stop', 'local-link', `a link leads nowhere on the web: “${cut(href)}”`, 'Correct or remove the link.', s.id, n, href, cut(href)); continue; }
       if (url.protocol === 'mailto:') { scan(url.pathname, 'a link', s.id, n); continue; }
-      if (!/^https?:$/.test(url.protocol) || PRIVATE_HOST.test(url.hostname)) add('stop', 'local-link', `a link works only on your computer or network: “${cut(href)}”`, 'Correct or remove the link.', s.id, n);
-      else if (url.username || url.password || /[?&#](?:[\w-]*(?:token|secret|password|passwd|signature|api_?key)|sig|key)=/i.test(href)) add('stop', 'secret', `a link contains a password or key (${url.hostname})`, 'Link to the page without it.', s.id, n);
-      else if (SHARED.test(url.hostname)) add('review', 'shared-link', `a link to a shared document: “${cut(href)}”`, 'Check who can open and edit it.', s.id, n);
+      if (!/^https?:$/.test(url.protocol) || PRIVATE_HOST.test(url.hostname)) add('stop', 'local-link', `a link works only on your computer or network: “${cut(href)}”`, 'Correct or remove the link.', s.id, n, href, cut(href));
+      else if (url.username || url.password || /[?&#](?:[\w-]*(?:token|secret|password|passwd|signature|api_?key)|sig|key)=/i.test(href)) add('stop', 'secret', `a link contains a password or key (${url.hostname})`, 'Link to the page without it.', s.id, n, href, url.hostname);
+      else if (SHARED.test(url.hostname)) add('review', 'shared-link', `a link to a shared document: “${cut(href)}”`, 'Check who can open and edit it.', s.id, n, href, cut(href));
     }
     for (const h of s.hidden ?? []) add('review', h.code, h.message, h.code === 'covered-picture' ? 'To hide a part of a picture, crop it or change the picture itself.' : 'Delete the text if nobody may read it.', s.id, n);
   });

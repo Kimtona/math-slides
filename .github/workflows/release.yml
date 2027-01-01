@@ -222,8 +222,9 @@ jobs:
           hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$RUNNER_TEMP/older/mnt" "$RUNNER_TEMP"/older/*.dmg >/dev/null
           node tests/packaged/older-version.mjs "$RUNNER_TEMP/older/mnt/MathSlides.app" "$app"
           export MSLIDES_COMMAND="$app/Contents/Resources/bin/mslides"
-          for t in cli-edit cli-gui cli-site cli-draft cli-upload cli-site-view; do node "tests/$t.mjs"; done
+          for t in cli-edit cli-gui cli-site cli-draft cli-upload cli-preview cli-site-view; do node "tests/$t.mjs"; done
           MATHSLIDES_APP="$app/Contents/MacOS/MathSlides" node tests/file-conflicts.mjs
+          for t in publish-trouble window-size; do MATHSLIDES_APP="$app/Contents/MacOS/MathSlides" node "tests/$t.mjs"; done
 
       - name: Keep the verified build (DMG and SHA256SUMS) as an artifact
         uses: actions/upload-artifact@v4

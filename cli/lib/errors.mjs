@@ -5,6 +5,7 @@
  *   fix        what to do about it
  *   op, operation, field, line    where in the operations file (operations count from 1)
  *   slide, n, el                  which slide (id and number) and element
+ *   deck                          the published deck it is about (its address)
  */
 export class MslidesError extends Error {
   constructor(code, message, fix, where = {}) {
@@ -17,7 +18,7 @@ export class MslidesErrors extends Error {
   constructor(errors) { super(errors[0].message); this.errors = errors; }
 }
 
-const FIELDS = ['code', 'message', 'fix', 'op', 'operation', 'field', 'line', 'slide', 'n', 'el', 'details'];
+const FIELDS = ['code', 'message', 'fix', 'op', 'operation', 'field', 'line', 'slide', 'n', 'el', 'deck', 'details'];
 const plain = (e) => Object.fromEntries(FIELDS.filter((k) => e[k] !== undefined).map((k) => [k, e[k]]));
 const DISK = { ENOSPC: 'the disk is full', EDQUOT: 'the disk is full', EACCES: 'it may not be written or read', EPERM: 'it may not be written or read', EROFS: 'it is write-protected', EIO: 'the disk does not answer' };
 /** What the system says about a file, as an error somebody can act on. Everything is made beside the old files first, so those are still whole. */

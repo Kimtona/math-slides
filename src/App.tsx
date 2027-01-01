@@ -12,6 +12,7 @@ import { LayoutPicker } from './ui/LayoutPicker';
 import { Presenter } from './ui/Presenter';
 import { FileConflict } from './ui/FileConflict';
 import { KeptWork } from './ui/KeptWork';
+import { Publish } from './ui/Publish';
 import { PrintRoot } from './export/PrintRoot';
 import { useShortcuts } from './ui/useShortcuts';
 
@@ -74,6 +75,7 @@ export default function App() {
         <LayoutPicker />
         <KeptWork />
         <FileConflict />
+        <Publish />
       </div>
       <PrintRoot />
       {presenting && <Presenter />}

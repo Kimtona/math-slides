@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createQuickEmojiPanel } from '../editor/quickEmojiPanel';
 import { exportPdf, exportPptx } from '../export/run';
 import { SettingsButton } from './SettingsButton';
+import { PublishItems } from './Publish';
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? '⌘' : 'Ctrl+';
@@ -98,6 +99,7 @@ export function Toolbar() {
             <div className="menu" onClick={close}>
               <MenuItem onClick={exportPdf} shortcut={`${MOD}P`}>PDF (.pdf) — 벡터 텍스트·수식</MenuItem>
               <MenuItem onClick={exportPptx} shortcut={`${MOD}E`}>PowerPoint (.pptx) — 편집 가능</MenuItem>
+              <PublishItems />
             </div>
           )}
         </Popover>

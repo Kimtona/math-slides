@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { engine, page } from './engine.mjs';
 import { sha } from './files.mjs';
+import { writeWhole } from './private.mjs';
 import { recordFrom, recordOf } from './site.mjs';
+import { tempDir } from './temp.mjs';
 
 /**
  * Has a deck changed since it was published? Only what visitors would see counts.
@@ -20,12 +23,31 @@ export const engineKey = () => sha(readFileSync(page())).slice(0, 10);
 export const contentOf = (data) => ({ deck: deckKey(data), engine: engineKey() });
 
 const clean = (t) => t.replace(/\s+/g, ' ').trim();
+/**
+ * The slides of a deck as web pages, with a picture of each. `folder`: keeps the last drawing there, for the next command that needs the same
+ * deck drawn by the same engine (the app gives one: words for the library can then be changed without drawing the slides again).
+ */
+export async function drawDeck(source, folder) {
+  const file = folder && path.join(folder, `drawn-${sha(source.sha + engineKey()).slice(0, 20)}.json`);
+  if (file) try { const { thumbs, ...result } = JSON.parse(readFileSync(file, 'utf8')); return { result, thumbs: thumbs.map((b) => Buffer.from(b, 'base64')) }; } catch { /* not there */ }
+  const temp = tempDir('mslides');
+  try {
+    const shots = source.data.deck.slides.map((s, i) => ({ n: i + 1, slide: s.id, out: path.join(temp.dir, `${i + 1}.webp`), format: 'webp', scale: i ? 0.375 : 0.75 }));
+    const result = await engine('publish', { file: source.path, shots, srgb: true }), thumbs = shots.map((s) => readFileSync(s.out));
+    if (file) {
+      for (const f of readdirSync(folder)) if (f.startsWith('drawn-')) rmSync(path.join(folder, f), { force: true });
+      writeWhole(file, JSON.stringify({ ...result, thumbs: thumbs.map((b) => b.toString('base64')) }));
+    }
+    return { result, thumbs };
+  } finally { temp.remove(); }
+}
+
 /** current | changed | unknown (drawn by another version of mslides, which alone may explain the difference) */
-export async function compareDeck(dir, entry, source) {
-  const { data, path: file } = source;
+export async function compareDeck(dir, entry, source, folder) {
+  const { data } = source;
   if (entry.content?.deck === deckKey(data)) return 'current';
   if (!entry.ownTitle && (clean(data.deck.title) || entry.slug) !== entry.title) return 'changed';
-  const now = recordFrom(await engine('publish', { file, srgb: true })), old = recordOf(dir, entry.slug);
+  const now = recordFrom((await drawDeck(source, folder)).result), old = recordOf(dir, entry.slug);
   if (JSON.stringify(now) === JSON.stringify(old)) return 'current';
   return entry.content?.engine === engineKey() ? 'changed' : 'unknown';
 }

@@ -23,7 +23,7 @@ mslides site preview                # http://localhost:4321, only on this comput
 | `--slug` | the address: small letters, digits, `-`. Made from the title when that has Latin letters |
 | `--update <slug>` | this file is the new version of that deck |
 | `--new` | a different deck, though the title is the same |
-| `--allow <code>` | publish in spite of this finding |
+| `--allow <id>` | publish in spite of this finding. Every finding has an id, such as `local-path:1a2b3c4d`. With only the code (`local-path`) all of that kind are allowed, also ones nobody has looked at |
 
 Run `publish` again after editing: the same deck (the same `deck.id`) is **updated at the same address**, and options that are left out keep their value (`--event ""` empties one). `mslides apply` gives every copy a new id, so a copy does not replace the original by itself; the message then offers `--update`.
 
@@ -36,6 +36,14 @@ mslides publish talk.mslides --draft          # or: mslides unpublish <slug> --d
 mslides site draft preview <version>          # the page exactly as it would be
 mslides site draft confirm <version>          # or: mslides site draft discard
 ```
+
+For an update the answer lists `changes`: every slide that is `added`, `changed`, `moved` or `removed`, with its number and title. Other page numbers, which one more slide gives to all that follow, are no change. `same: true` means that nothing would be different.
+
+| Option of a draft | |
+|---|---|
+| `--show-blocked` | make the draft even when something must not go online. It can be looked at, but not confirmed before everything in it is corrected or allowed |
+| `--source <file>` | the deck was copied for the draft; this is the file it belongs to. Then give the deck as it is now to the confirmation: `site draft confirm <version> --deck <file>` |
+| `--drawn <folder>` | keep the drawn slides there. The next draft of the same deck, e.g. with other tags, does not draw them again |
 
 The version is the fingerprint of every public file. The preview, the confirmation and `site push --confirm <version>` use the same one: what was seen is what is sent, or the command stops. It also stops when something visible in the deck (`deck-changed`), the archive (`archive-changed`) or the draft (`draft-changed`) is different from what was previewed: make a new draft and look again. A stopped command leaves the archive as it was.
 
@@ -63,7 +71,7 @@ mslides site push --confirm <version>
 
 **Taking a deck down does not guarantee that it is gone.** `unpublish` and the next upload remove it from the web site and from the branch. But GitHub can go on showing the replaced commit to anyone who knows its number, for a time nobody here controls; browsers and GitHub Pages keep pages for a while; and copies that others, search engines or web archives made cannot be called back. So treat everything that was online once as public for good, and never upload something that must be able to disappear. If it happened anyway: change any password or key that was in it, and ask GitHub Support to remove the cached commit.
 
-**Confirmed, uploaded, shown** are three different things, and `mslides site status` tells them apart (`--local` asks nobody):
+**Confirmed, uploaded, shown** are three different things, and `mslides site status` tells them apart (`--local` asks nobody, `--web` asks only the web site):
 
 | | |
 |---|---|

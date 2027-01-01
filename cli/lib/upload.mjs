@@ -136,11 +136,14 @@ export function waiting(site, record) {
   return { add: decks.filter((d) => !was[page(d)]), update: decks.filter((d) => was[page(d)] && was[page(d)] !== site.files[page(d)]), remove: Object.keys(was).filter((f) => f.endsWith('/index.html')).map((f) => f.slice(0, -11)).filter((d) => !decks.includes(d)) };
 }
 
-/** Three things that are not the same: confirmed on this computer, arrived in the repository, and shown by the web site. Sends nothing. */
+/**
+ * Three things that are not the same: confirmed on this computer, arrived in the repository, and shown by the web site. Sends nothing.
+ * `ask`: true = the repository and the web site, 'web' = only the web site, false = nobody.
+ */
 export async function siteStatus(dir, { ask = true } = {}) {
   let site = openSite(dir), record = readRecord(dir, site), problem = null, is = null;
   const version = versionOf(site.files);
-  if (ask && site.remote) {
+  if (ask === true && site.remote) {
     needPlace(site);
     try {
       await alone(dir, async () => { const shop = workshop(path.join(dir, 'public')); try { const packed = await pack(dir, shop); site = packed.site; is = (await look(dir, shop, packed)).is; } finally { shop.remove(); } });
@@ -172,7 +175,7 @@ async function webState(url, files) {
 /** Is everything there that an upload needs? Nothing is sent, and what could not be found out is called "unconfirmed". */
 export async function checkConnection(dir) {
   const steps = [], add = (what, state, message, fix) => { steps.push({ what, state, message, ...(fix ? { fix } : {}) }); return state !== 'failed'; };
-  const failed = (what, e) => { if (!(e instanceof MslidesError)) throw e; return add(what, 'failed', e.message, e.fix); };
+  const failed = (what, e) => { if (!(e instanceof MslidesError)) throw e; add(what, 'failed', e.message, e.fix); steps.at(-1).code = e.code; return false; };
   const site = openSite(dir);
   let shop;
   try { shop = workshop(path.join(dir, 'public')); add('git', 'ok', 'git is installed'); } catch (e) { failed('git', e); return steps; }
@@ -186,7 +189,7 @@ export async function checkConnection(dir) {
     // A dry run signs in for writing and ends before anything is sent. GitHub refuses it without the right to write; other servers may only do so later.
     const ref = `refs/heads/${site.branch}`, commit = await shop.git(['commit-tree', packed.tree, '-m', 'Slides']), r = await shop.run(['push', '--dry-run', '-q', `--force-with-lease=${ref}:${seen.old}`, site.remote, `${commit}:${ref}`], { limit: MINUTE });
     const github = /^(?:https:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])/i.test(site.remote);
-    if (!r.ok) { const e = gitError(r); add('writing', e.code === 'offline' ? 'unconfirmed' : 'failed', e.code === 'offline' ? `it is not known whether you may write there: ${e.message}` : e.message, e.fix); }
+    if (!r.ok) { const e = gitError(r); if (e.code !== 'offline') failed('writing', e); else add('writing', 'unconfirmed', `it is not known whether you may write there: ${e.message}`, e.fix); }
     else if (github) add('writing', 'ok', 'GitHub accepts this account for writing (nothing was sent)');
     else add('writing', 'unconfirmed', 'the server did not refuse, but only an upload shows whether you may write there');
     add('rules', 'unconfirmed', 'rules of the branch (protection, required reviews) show only when something is uploaded');

@@ -163,7 +163,7 @@ export function planPublish(site, deck, flags) {
   if (flags.update !== undefined && !named) stop('unknown-deck', `there is no published deck "${flags.update}"`, site.decks.length ? `Published are: ${site.decks.map((d) => d.slug).join(', ')}` : 'Nothing is published yet. Leave out --update.');
   if (named && by && by !== named) stop('other-deck', `this file is published as "${by.slug}"`, `Leave out --update, or remove that one first: mslides unpublish ${by.slug}`);
   const old = named ?? by, twin = !old && site.decks.find((d) => same(d.title, flags.title ?? deck.title));
-  if (twin && !flags.new) stop('maybe-update', `"${twin.slug}" has the same title but was made from another file`, `A new version of it (mslides gives every copy a new id): --update ${twin.slug}. A different deck: --new.`);
+  if (twin && !flags.new) stop('maybe-update', `"${twin.slug}" has the same title but was made from another file`, `A new version of it (mslides gives every copy a new id): --update ${twin.slug}. A different deck: --new.`, { deck: twin.slug });
   if (old && flags.slug && flags.slug !== old.slug) stop('address-is-fixed', `the deck is published as "${old.slug}"; its address does not change`, 'Leave out --slug. For another address, unpublish it and publish it again.');
   const retired = deck.id && site.retired.find((r) => r.deckId === deck.id), guess = slugOf(flags.title ?? deck.title), slug = old?.slug ?? flags.slug ?? retired?.slug ?? (SLUG.test(guess) ? guess : undefined);
   if (!slug) stop('needs-slug', 'the title has no letters for a web address', 'Give the address: --slug short-name (small letters, digits, "-").');
@@ -185,13 +185,36 @@ export function planPublish(site, deck, flags) {
 }
 
 export const recordFrom = ({ slides, css, fonts, files }) => ({ css: sha(css).slice(0, 10), fonts, assets: Object.keys(files).sort(), slides: slides.map(({ id, title, text, html, links }) => ({ id, title, text, html, links })) });
-/** `save` puts the change into the archive, or into a draft (draft.mjs). `content`: see status.mjs. */
-export function publishDeck(dir, { entry, engineResult, thumbs, pageDir, file, allow = [], content, save = changeSite }) {
+/**
+ * What differs between two versions of a deck, slide by slide: { kind: added | changed | moved | removed, slide, n, title }, in the order of the
+ * new deck; removed slides come last, with their old number. One more slide gives all others after it another number, and "4/16" becomes "4/17":
+ * neither the page number nor the number in a link to a slide is a change.
+ */
+export function compareSlides(old, now) {
+  const plain = (slides) => slides.map((s) => s.html.replace(/(class="footer-num"[^>]*>)[^<]*/g, '$1').replace(/(href="#)(\d+)"/g, (_, a, n) => `${a}${slides[n - 1]?.id ?? n}"`));
+  const was = new Map(old.map((s, i) => [s.id, i])), a = plain(old), b = plain(now), is = new Set(now.map((s) => s.id));
+  // The longest run of slides that kept their order; the others are the ones that moved.
+  const both = now.filter((s) => was.has(s.id)).map((s) => s.id), best = [];
+  both.forEach((id, i) => { const before = best.slice(0, i).filter((x) => was.get(x.at(-1)) < was.get(id)).reduce((m, x) => (x.length > m.length ? x : m), []); best.push([...before, id]); });
+  const kept = new Set(best.reduce((m, x) => (x.length > m.length ? x : m), []));
+  return [
+    ...now.flatMap((s, i) => { const kind = !was.has(s.id) ? 'added' : a[was.get(s.id)] !== b[i] ? 'changed' : kept.has(s.id) ? null : 'moved'; return kind ? [{ kind, slide: s.id, n: i + 1, title: s.title }] : []; }),
+    ...old.flatMap((s, i) => (is.has(s.id) ? [] : [{ kind: 'removed', slide: s.id, n: i + 1, title: s.title }])),
+  ];
+}
+/** What the pages show of an entry, beside the slides. */
+const shownOf = ({ title, date, category, tags, event, abstract }) => JSON.stringify([title, date, category, tags, event, abstract]);
+
+/**
+ * `save` puts the change into the archive, or into a draft (draft.mjs). `content`: see status.mjs. `source`: the file of the deck, '' if it has none.
+ * `blocked`: what must not go out does not stop the work, it is kept in the entry as "stop". Only a draft may be made like that, and nobody can confirm it.
+ */
+export function publishDeck(dir, { entry, engineResult, thumbs, pageDir, source, allow = [], blocked = false, content, save = changeSite }) {
   const { slides, css, fonts, files, removed } = engineResult, cssName = sha(css).slice(0, 10);
   const drawings = Object.entries(files).filter(([n]) => n.endsWith('.svg')).map(([name, b]) => ({ name, text: Buffer.from(b, 'base64').toString('utf8') }));
-  const findings = inspect({ slides, meta: entry, drawings }), stops = findings.filter((f) => f.level === 'stop' && !allow.includes(f.code));
-  if (stops.length) return { stops };
-  const review = findings.map((f) => (f.level === 'stop' ? { ...f, level: 'allowed' } : f));
+  const findings = inspect({ slides, meta: entry, drawings }), stops = findings.filter((f) => f.level === 'stop' && !allow.includes(f.code) && !allow.includes(f.id));
+  if (stops.length && !(blocked && save !== changeSite)) return { stops };
+  const review = findings.map((f) => (f.level === 'stop' && !stops.includes(f) ? { ...f, level: 'allowed' } : f));
   const added = { [`r/${cssName}/slide.css`]: Buffer.from(css) };
   for (const f of fonts) added[`fonts/${f}`] = fs.readFileSync(path.join(pageDir, 'assets', f));
   for (const [n, b] of Object.entries(files)) added[`assets/${n}`] = plainWebp(n, Buffer.from(b, 'base64'));
@@ -200,14 +223,15 @@ export function publishDeck(dir, { entry, engineResult, thumbs, pageDir, file, a
   const { site, result, draft } = save(dir, (s) => {
     const i = s.decks.findIndex((d) => d.slug === entry.slug), was = s.decks[i], now = new Date().toISOString();
     if (!was && entry.deckId && s.decks.some((d) => d.deckId === entry.deckId)) stop('changed-while-working', 'the archive was changed by someone else meanwhile', 'Run the command again.');
-    const before = was && recordOf(dir, entry.slug), deck = { ...entry, slides: slides.length, published: was?.published ?? now, updated: now, source: path.resolve(file), review, ...(content ? { content } : {}) };
-    const changed = !was ? null : { added: 0, changed: 0, removed: 0 };
-    if (before) { const o = new Map(before.slides.map((x) => [x.id, x.html])); for (const x of record.slides) if (!o.has(x.id)) changed.added++; else if (o.get(x.id) !== x.html) changed.changed++; changed.removed = before.slides.filter((x) => !record.slides.some((y) => y.id === x.id)).length; }
+    const before = was && recordOf(dir, entry.slug), deck = { ...entry, slides: slides.length, published: was?.published ?? now, updated: now, source, review, ...(content ? { content } : {}) };
+    const changes = before ? compareSlides(before.slides, record.slides) : null, count = (kind) => changes.filter((c) => c.kind === kind).length;
+    const changed = changes && { added: count('added'), changed: count('changed'), removed: count('removed') };
+    const same = !!before && shownOf(was) === shownOf(deck) && JSON.stringify(before) === JSON.stringify(record); // nothing at all is different
     if (i < 0) s.decks.push(deck); else s.decks[i] = deck;
     s.retired = s.retired.filter((r) => r.slug !== entry.slug);
-    return { files: added, records: { [entry.slug]: record }, result: { updated: !!was, changed } };
+    return { files: added, records: { [entry.slug]: record }, result: { updated: !!was, changed, changes, same } };
   });
-  return { site, review, removed, draft, ...result, links: [...new Set(slides.flatMap((s) => s.links))] };
+  return { site, review, blocked: stops, removed, draft, ...result, links: [...new Set(slides.flatMap((s) => s.links))] };
 }
 export const recordOf = (dir, slug) => json(recordFile(dir, slug));
 

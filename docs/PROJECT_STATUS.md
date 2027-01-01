@@ -85,6 +85,22 @@ Why not simpler: when the engine runs from the program of the editor, macOS take
 - **Not verified:** locks between computers that share one folder through a sync service; loss of power (only killed processes were tried); everything that needs the real GitHub, see 3-5.
 - **Limits:** the right to write can be checked without an upload only on GitHub, rules of the branch nowhere (`unconfirmed`). Decks published by another version of `mslides` can be `unknown` instead of `changed` until they are published again.
 
+### The publishing window (3-4)
+
+Export menu → `웹에 게시…`. `electron/publish.cjs` (main process), `src/store/publish.ts` (what the page knows), `src/ui/Publish*.tsx` (window and dialogs).
+
+- **The page cannot run commands.** It asks for one of a few fixed actions; the main process checks every value, makes the arguments itself and starts the `mslides` of the app. The page never gives a path: a folder is chosen in the dialog of macOS.
+- **Seen = confirmed = sent.** The preview is the draft itself, shown over `mslides-preview://` (read only, no network port). Confirming takes its version and the deck as it is at that moment; if anything visible is different, a new preview is made and nothing is published.
+- **Before something is connected** the archive is a temporary one. Connecting is tried with it first; only when that works does it move to `~/MathSlides Archive`. An existing archive can be chosen instead.
+- **One publication at a time, in the main process.** It goes on when the window is closed, and editing goes on meanwhile. Quitting the app does not stop an upload; the next start looks up how it ended.
+- **Kept:** `publish.json` in the data folder (archive folder, upload under way, last failure). Nothing about publishing is in the `.mslides` file. Copies of the deck are in a private temporary folder until the app quits.
+- Findings are allowed one by one. What was allowed for the published version stays allowed for the same text on the same slide.
+- Only in the app for macOS: the app for Windows has no `mslides`, and its menu shows nothing of this.
+
+**Smallest window** (`electron/windowSize.cjs`): 1120 × 640, before 900 × 600. Measured with short and long titles and file names, the toolbar is whole from 1080 px; below that its names wrap. `tests/window-size.mjs` measures it again and fails when less than 12 px are left. The window is never larger than the screen. At the largest text size of a 13-inch MacBook Air (1024 px wide) it therefore takes the whole width, and two names in the toolbar still wrap there.
+
+Not tried with the real GitHub: signing in, uploading, and whether GitHub Pages turns itself on for a new repository (3-5).
+
 **Required in 3-5, before any release.** So far no upload of this version went to GitHub. With a repository made for the test, or after the owner has approved the real one:
 1. Sign-in: with the git of the Mac as the app starts it (no Terminal, short PATH, key chain), not signed in, signed in with an account that may not write.
 2. Upload: first one, update, `unpublish`, a refused one (protected branch), and that `site check` said the same before.

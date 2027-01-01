@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('native', {
   openConfig: (template) => ipcRenderer.invoke('config-open', template),
   // Settings: replaces the file if it still has the `expected` content (null = no file yet).
   writeConfig: (text, expected) => ipcRenderer.invoke('config-write', text, expected),
+  // Publishing (electron/publish.cjs): fixed actions, never a command. `onPublishJob` tells how the publication under way goes on.
+  publish: (action, input) => ipcRenderer.invoke('publish', action, input),
+  onPublishJob: (cb) => ipcRenderer.on('publish-job', (_event, job) => cb(job)),
   // Menu accelerators (Cmd+, / Cmd+Shift+,) arrive as 'open' | 'reload'.
   onConfigCommand: (cb) => ipcRenderer.on('config-command', (_event, command) => cb(command)),
 });

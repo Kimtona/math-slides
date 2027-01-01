@@ -6,7 +6,7 @@ Before starting substantial work on this repository, read:
 - `HANDOFF.md`: state of the latest release, known limits, how to release.
 - `CHANGELOG.md`: what changed in each version, and why 1.4.0 was never published.
 
-The current stable version is 1.5.0. `main` is ahead of it (the command `mslides`, archives, changes of open files from outside); nothing of that is released. Phase 3 goes on in steps, and **each step, each merge into `main` and each release needs its own approval by the user**. Where it stands: `HANDOFF.md`. Start on a new branch from `main`.
+The current stable version is 1.5.0. `main` is ahead of it (the command `mslides`, archives, changes of open files from outside; the publishing window is on `feature/publish-window`); nothing of that is released. Phase 3 goes on in steps, and **each step, each merge into `main` and each release needs its own approval by the user**. Where it stands: `HANDOFF.md`. Start on a new branch from `main`.
 
 ## Development rules
 
