@@ -47,7 +47,7 @@ Later:
 
 ### Planned: App Integration (phase 3)
 
-The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (done, in `main` since 2027-01-01, not released; see "Changes from outside" below), 3-2 the command inside the app (done, in `main` since 2027-01-01, not released; see "The command inside the app"), 3-3 additions to the command (done, in `main` since 2027-01-01, not released; see "Drafts and uploads"), 3-4 the interface, 3-5 validation. A release is a separate decision.
+The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (done, in `main` since 2027-01-01, not released; see "Changes from outside" below), 3-2 the command inside the app (done, in `main` since 2027-01-01, not released; see "The command inside the app"), 3-3 additions to the command (done, in `main` since 2027-01-01, not released; see "Drafts and uploads"), 3-4 the interface (done, in `main` since 2027-01-01, not released; see "The publishing window"), 3-5 validation (planned, not started). A release is a separate decision.
 
 Agreed: the app runs the packaged `mslides --json` as a process of its own and has no publishing code of its own; sign-in is the git of the computer, the app keeps no token; a new archive goes to `~/MathSlides Archive`; Apple Silicon Macs only; publishing lives in the export menu, the toolbar gets no new button; nothing about publishing is written into `.mslides`.
 
@@ -99,7 +99,14 @@ Export menu → `웹에 게시…`. `electron/publish.cjs` (main process), `src/
 
 **Smallest window** (`electron/windowSize.cjs`): 1120 × 640, before 900 × 600. Measured with short and long titles and file names, the toolbar is whole from 1080 px; below that its names wrap. `tests/window-size.mjs` measures it again and fails when less than 12 px are left. The window is never larger than the screen. At the largest text size of a 13-inch MacBook Air (1024 px wide) it therefore takes the whole width, and two names in the toolbar still wrap there. This is a known limit, accepted on 2027-01-01: the smallest size stays as it is.
 
-Not tried with the real GitHub: signing in, uploading, and whether GitHub Pages turns itself on for a new repository (3-5).
+**Verified** (2027-01-01, `9753b63`, full CI with package: 59 tests, then `publish-trouble` and `window-size` again with the packaged app; git folders, a git that fails on demand and a web site on one computer only): first publication, update with its list of changed slides, confirmed only on this Mac, several decks that go online together, managing, taking down; offline, not signed in, refused, cut off while uploading, app closed while uploading, something else online, a copy of a published deck, taking down without internet; the smallest window with short and long titles. The owner tried the window in a trial app and approved it. The first full CI (`3842b8f`) failed: two tests used `dist/`, which CI does not have. They use the page from the source now.
+
+**Limits.**
+- Nothing was tried with the real GitHub yet: signing in, uploading, GitHub Pages (3-5, below).
+- The app has no sign-in of its own. Without one for git on the Mac, the user has to do it once in the Terminal (`gh auth login`).
+- GitHub Pages turned itself on for the repository `<name>.github.io` (2026-12-31). For a repository with another name it is not known; it may have to be turned on in the settings.
+- Decks that were published before 3-3 have no record of their content. Until they are published again, the menu can say less about them (`unknown`).
+- The toolbar at the largest text size of macOS, see above. macOS on Apple Silicon only.
 
 **Required in 3-5, before any release.** So far no upload of this version went to GitHub. With a repository made for the test, or after the owner has approved the real one:
 1. Sign-in: with the git of the Mac as the app starts it (no Terminal, short PATH, key chain), not signed in, signed in with an account that may not write.
