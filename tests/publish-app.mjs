@@ -44,6 +44,7 @@ export async function place(name) {
 
 /** Starts the app. `env` is what git and the command get to see. */
 export async function launch(here, { file, env = {}, url, size } = {}) {
+  assert.ok(packaged || url, 'the page comes from devServer(): dist/ may be missing, or older than the source');
   const port = await freePort(), wrapper = here.at('main.cjs'), opened = here.at('dialogs.json');
   fs.writeFileSync(wrapper, `const { app, dialog } = require('electron'), fs = require('fs'); app.setPath('userData', ${JSON.stringify(here.at('data'))}); app.setPath('home', ${JSON.stringify(here.at('home'))});
     dialog.showOpenDialog = async () => { const filePaths = JSON.parse(fs.readFileSync(${JSON.stringify(opened)}, 'utf8')); return { canceled: !filePaths.length, filePaths }; };
@@ -99,6 +100,7 @@ export async function launch(here, { file, env = {}, url, size } = {}) {
 }
 /** The page of the development server, so that a test can edit the deck through the store of the app. */
 export async function devServer(here) {
+  if (packaged) return { url: undefined, close: async () => {} }; // it has its own page
   const { createServer } = await import('vite'), port = await freePort();
   const server = await createServer({ root, configLoader: 'runner', cacheDir: here.at('vite'), logLevel: 'error', server: { host: '127.0.0.1', port, strictPort: true, hmr: false } });
   await server.listen();

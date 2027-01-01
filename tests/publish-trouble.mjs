@@ -1,11 +1,11 @@
-/** What goes wrong when something is published from the app, and what the user can do then. Run: node tests/publish-trouble.mjs (needs dist and dist-cli/page). */
+/** What goes wrong when something is published from the app, and what the user can do then. Run: node tests/publish-trouble.mjs (needs dist-cli/page). */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { deckOf, launch, pause, place, slide, until } from './publish-app.mjs';
+import { deckOf, devServer, launch, pause, place, slide, until } from './publish-app.mjs';
 
-const here = await place('publish-trouble'), { at, git, remote, web, cli } = here, file = at('talk.mslides'), site = at('site'), mode = (m) => fs.writeFileSync(at('mode'), m);
+const here = await place('publish-trouble'), dev = await devServer(here), { at, git, remote, web, cli } = here, file = at('talk.mslides'), site = at('site'), mode = (m) => fs.writeFileSync(at('mode'), m);
 const save = (words, title = 'A talk', id = 'deck-one') => fs.writeFileSync(file, JSON.stringify(deckOf(id, title, [slide('a', title), slide('b', words)])));
 // git as the command finds it; `mode` says how the network behaves
 const real = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim(); mode('ok');
@@ -22,7 +22,7 @@ exec "${real}" "$@"
 `, { mode: 0o755 });
 const env = { PATH: `${at('bin')}:/usr/bin:/bin:/usr/sbin:/sbin` };
 cli('site', 'init', site, '--remote', remote, '--url', web.url); fs.writeFileSync(at('data/publish.json'), JSON.stringify({ site }));
-const start = () => launch(here, { file, env }), online = (f = 'a-talk/index.html') => { try { return git('--git-dir', remote, 'show', `main:${f}`); } catch { return ''; } };
+const start = () => launch(here, { file, env, url: dev.url }), online = (f = 'a-talk/index.html') => { try { return git('--git-dir', remote, 'show', `main:${f}`); } catch { return ''; } };
 save('Version 1');
 let app = await start();
 const open = async () => { await app.menu(/게시/.test((await app.menu())[0][0]) ? (await app.menu())[0][0] : ''); await app.ready(); }, code = () => app.js(`document.querySelector('[data-step]')?.dataset.code ?? null`), words = () => app.text('.pub .side');
@@ -69,4 +69,4 @@ try {
   assert.ok((await app.menu()).some(([n, s]) => n === '게시 취소 마무리…' && s === '아직 공개됨')); mode('ok'); await app.menu('게시 취소 마무리…'); await app.click('[data-act=unpublish-really]'); await app.gone('.pub', 60000); await until(() => !online(), 'it is still online');
   await pause(300); await app.quit();
   console.log('PASS publishing: offline, signed out, refused, cut off, closed while uploading, changed elsewhere, a copy, taking down later');
-} finally { app.child.kill('SIGKILL'); here.close(); }
+} finally { app.child.kill('SIGKILL'); await dev.close(); here.close(); }
