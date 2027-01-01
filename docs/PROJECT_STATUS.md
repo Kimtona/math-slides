@@ -112,7 +112,9 @@ Not tried with the real GitHub: signing in, uploading, and whether GitHub Pages 
 - Publishing never runs in the process of the editor, and the editor never waits for it.
 - A journal in the archive says how far a publication got. After a crash or a failed upload the archive is compared with the branch online before anything else happens: the same → finished; still the old one → offer to send again; something else → stop and ask. Nothing is overwritten by guessing.
 
-**Later, not in phase 3.** An Archive Manager: all published decks in one window, without opening their files. Themes for the archive.
+**Later, not in phase 3.**
+- **Archive Manager** (asked for by the user on 2027-01-01, not designed, not started): one place that shows everything that is published, without opening the files of the decks. From there a deck can be taken down, and its metadata (such as title, category, date, event, tags, abstract) changed. It comes in addition: taking down from the export menu of an open deck stays as it is. Design and implementation need their own approval.
+- Themes for the archive.
 
 ## Version 1.5.0
 
