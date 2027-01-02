@@ -6,7 +6,11 @@ Before starting substantial work on this repository, read:
 - `HANDOFF.md`: state of the latest release, known limits, how to release.
 - `CHANGELOG.md`: what changed in each version, and why 1.4.0 was never published.
 
-The current version is 1.6.0 (the command `mslides`, archives, changes of open files from outside, the publishing window). Whether it is published already: `HANDOFF.md`. **Each feature, each merge into `main`, each release and each change of the installed app needs its own approval by the user.** Start on a new branch from `main`.
+The current version is 1.6.0, published and installed on 2027-01-02 (tag `v1.6.0` = `a35b07b`). No development is under way. **Each feature, each merge into `main`, each release and each change of the installed app needs its own approval by the user.** Start on a new branch from `main`.
+
+- Backups and how to go back to 1.5.0: `HANDOFF.md`, "백업과 복원". Never delete or change `~/MathSlides-Backups` unless asked.
+- Known limits: `HANDOFF.md` and, for users, the last chapter of `docs/USER_GUIDE.md`.
+- Written down but not started, and not to be started without approval: Archive Manager, a choice of themes for the Slide Archive (`docs/PROJECT_STATUS.md`, "Planned after 1.6.0"), personalization (`docs/V2_PLAN.md`).
 
 ## Development rules
 

@@ -1,5 +1,17 @@
 # MathSlides Project Status
 
+**2027-01-02: 1.6.0 is published (tag `v1.6.0` = `a35b07b`) and installed. No development is under way.** Release, backups, known limits: `HANDOFF.md`. What may come next: "Planned after 1.6.0" below.
+
+## Planned after 1.6.0
+
+Nothing here is started. Design and implementation of each item need the approval of the user.
+
+- **Archive Manager** (asked for by the user on 2027-01-01, not designed): one place that shows everything that is published, without opening the files of the decks. From there a deck can be taken down, and its metadata (such as title, category, date, event, tags, abstract) changed. It comes in addition: taking down from the export menu of an open deck stays as it is.
+- **A choice of themes for the Slide Archive.** The colors are variables in `cli/site/theme.css` already. A theme changes the pages around the slides, never the slides.
+- **Personalization (V2)**: preferences, favorites, templates. The plan is `docs/V2_PLAN.md`, written for 1.0.0. Since then `config.txt`, the Settings popover, layouts and `DeckTheme` were added, so compare it with the present structure first.
+- PDF for visitors of the archive, once cropped parts are really removed from it.
+- Smaller candidates: "Further work candidates" below. After about ten ordinary runs of the full CI: compare one, two and three Macs.
+
 ## AI interface (since 1.6.0)
 
 `.mslides` JSON stays the only source of truth. AI assistants edit it through `cli/mslides.mjs`, never by hand; Markdown is only the way to write a text into an operation. The app has no AI, no API key and no Markdown editor, on purpose. Structure and commands: `docs/DEVELOPMENT.md`; public documents: `docs/ai/`.
@@ -38,16 +50,9 @@ Known limits:
 - The search finds words of equations only as they are written in LaTeX (`softmax`, `alpha`).
 - `kill -9` during a command leaves its temporary folder (`mslides-*` in the temp dir), which can hold parts of the deck. Ctrl+C cleans up.
 
-Later:
+### App Integration (phase 3; released with 1.6.0)
 
-- The choice of a theme: the colors are variables in `cli/site/theme.css` already.
-- PDF for visitors, once cropped parts are really removed from it.
-- A Publish button in the app, after `mslides` comes with the app (below).
-- A clearer upload the first time: a check of the address after the first push.
-
-### Planned: App Integration (phase 3)
-
-The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (done, in `main` since 2027-01-01; see "Changes from outside" below), 3-2 the command inside the app (done, in `main` since 2027-01-01, not released; see "The command inside the app"), 3-3 additions to the command (done, in `main` since 2027-01-01, not released; see "Drafts and uploads"), 3-4 the interface (done, in `main` since 2027-01-01, not released; see "The publishing window"), 3-5 validation (done on 2027-01-01, see below). The version is 1.6.0; publishing the release is the decision of the user (`HANDOFF.md`). A release is a separate decision.
+The design was agreed on 2026-12-31. Each step needs the owner's approval: 3-0 packaging trial (done, see below), 3-1 changes from outside and save conflicts (done, in `main` since 2027-01-01; see "Changes from outside" below), 3-2 the command inside the app (done, in `main` since 2027-01-01; see "The command inside the app"), 3-3 additions to the command (done, in `main` since 2027-01-01; see "Drafts and uploads"), 3-4 the interface (done, in `main` since 2027-01-01; see "The publishing window"), 3-5 validation (done on 2027-01-01, see below). Published as 1.6.0 on 2027-01-02.
 
 Agreed: the app runs the packaged `mslides --json` as a process of its own and has no publishing code of its own; sign-in is the git of the computer, the app keeps no token; a new archive goes to `~/MathSlides Archive`; Apple Silicon Macs only; publishing lives in the export menu, the toolbar gets no new button; nothing about publishing is written into `.mslides`.
 
@@ -124,10 +129,6 @@ Export menu → `웹에 게시…`. `electron/publish.cjs` (main process), `src/
 - What was previewed is what is sent. The draft is made from one snapshot of the document and has a version; only that version can be confirmed. If the document changes afterwards (in the app or by an AI), the window says so and offers a new preview; it never sends something that was not shown.
 - Publishing never runs in the process of the editor, and the editor never waits for it.
 - A journal in the archive says how far a publication got. After a crash or a failed upload the archive is compared with the branch online before anything else happens: the same → finished; still the old one → offer to send again; something else → stop and ask. Nothing is overwritten by guessing.
-
-**Later, not in phase 3.**
-- **Archive Manager** (asked for by the user on 2027-01-01, not designed, not started): one place that shows everything that is published, without opening the files of the decks. From there a deck can be taken down, and its metadata (such as title, category, date, event, tags, abstract) changed. It comes in addition: taking down from the export menu of an open deck stays as it is. Design and implementation need their own approval.
-- Themes for the archive.
 
 ## Version 1.5.0
 
